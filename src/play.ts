@@ -38,6 +38,10 @@ export class Play {
   level: Level | null = null;
   /** The world stands still while the player reads what to do. */
   waiting = false;
+  /** The world stands still while the player draws the first strokes of a puzzle that needs a plan. */
+  planning = false;
+  /** Ink left, as of the last frame. */
+  ink = 0;
   private index = 0;
   private today = '';
   private run = 0;
@@ -52,7 +56,7 @@ export class Play {
     $('games').addEventListener('click', () => this.open());
     $('hub-close').addEventListener('click', () => this.hub.close());
     $('leave').addEventListener('click', () => this.leave());
-    $('go').addEventListener('click', () => this.host.send({ type: 'choose', id: 'go' }));
+    $('go').addEventListener('click', () => this.letGo());
     this.sync();
   }
 
@@ -117,13 +121,24 @@ export class Play {
     this.marks(level);
     this.launch();
     this.waiting = true;
-    this.show(level.name, '', level.brief, [['Start', () => this.go()]]);
+    this.show(level.name, '', level.plan ? `${level.brief} Take your time: nothing moves until you press Let it come.` : level.brief, [['Start', () => this.go()]]);
   }
 
   private go(): void {
     this.waiting = false;
     this.card.hidden = true;
     this.host.sound.unlock();
+  }
+
+  /** Time starts, or the next disaster does. */
+  letGo(): void {
+    if (this.village) return this.host.send({ type: 'choose', id: 'go' });
+    this.plan(false);
+  }
+  private plan(on: boolean): void {
+    this.planning = on;
+    document.body.classList.toggle('planning', on);
+    if (on) $<HTMLButtonElement>('go').disabled = false;
   }
 
   /** Set the stage afresh. */
@@ -133,6 +148,7 @@ export class Play {
     this.run++;
     this.phase = '';
     this.round = 0;
+    this.plan(this.level.plan ?? false);
     if (this.village) { this.host.send({ type: 'survive', seed: Math.floor(Math.random() * 2 ** 31), run: this.run }); return; }
     const d = this.today ? dailyFor(this.today) : null;
     this.host.send({ type: 'level', id: LEVELS[this.index].id, seed: d ? d.seed : 1 + (this.run % 3), mirror: d?.mirror ?? false, run: this.run });
@@ -152,6 +168,7 @@ export class Play {
     this.level = null;
     this.waiting = this.over = this.village = false;
     this.phase = '';
+    this.plan(false);
     this.card.hidden = true;
     document.body.classList.remove('gaming', 'village');
     $('marks').replaceChildren();
@@ -163,6 +180,7 @@ export class Play {
   frame(s: GameStatus, run: number): void {
     const level = this.level;
     if (!level || run !== this.run) return; // a frame from the attempt before
+    this.ink = s.ink;
     const goals = s.goals.map((g, k) => this.goal(level.goals[k], g));
     const text = goals.join(' · ') + (s.clock > 0 && level.goals.some((g) => 'secs' in g) ? ` · ${Math.ceil(s.clock)} s to go` : '');
     if ($('goals').textContent !== text) $('goals').textContent = text;

@@ -449,8 +449,8 @@ dialog .group-name { margin-top: var(--space-md); }
 .games.has-news::after { content: ""; position: absolute; top: -5px; right: -5px; width: 10px; height: 10px; border-radius: 50%; background: var(--color-accent-2); border: 2px solid var(--color-paper); }
 .game-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-md); }
 .leave { margin-left: auto; flex: none; }
-.gaming .scenes, .gaming .games, .gaming .sandbox, .gaming .tabs, .gaming .group[data-group], .gaming .badge { display: none; }
-body:not(.village) #go, .village :is(#retry, .ink-bar b, #ink-stars), body:not(.gaming) :is(.game-title, .leave, .hud, #retry, .marks) { display: none; }
+.gaming .scenes, .gaming .games, .gaming .sandbox, .gaming .tabs, .gaming .group[data-group] { display: none; }
+body:not(.village, .planning) #go, .planning #play, .village :is(#retry, .ink-bar b, #ink-stars), body:not(.gaming) :is(.game-title, .leave, .hud, #retry, .marks) { display: none; }
 .rail #quick { grid-template-columns: repeat(auto-fill, minmax(4.4rem, 1fr)); }
 
 .stars { color: var(--color-accent-2); letter-spacing: 0.1em; white-space: nowrap; }

@@ -5,7 +5,7 @@ import type { Grid } from './debris';
 
 const K_POWDER = 1, K_LIQUID = 2, K_SOLID = 4;
 const E_WALL = Element.WALL as number, E_CLONE = Element.CLONE as number, E_VOID = Element.VOID as number;
-const E_WOOD = Element.WOOD as number, E_ICE = Element.ICE as number, E_PLANT = Element.PLANT as number;
+const E_WOOD = Element.WOOD as number, E_ICE = Element.ICE as number, E_PLANT = Element.PLANT as number, E_TERMITE = Element.TERMITE as number;
 /** Larger pieces count as part of the landscape. */
 const MAX_CELLS = 7000;
 const MAX_SEEDS = 600;
@@ -95,6 +95,7 @@ export class Chunks {
           if (y < 0 || y >= h) { blocked = true; break; }
           const b = j + gravity * w;
           if (this.mark[b] === id) continue;
+          if (grid[b] === E_TERMITE) { under++; continue; } // the ones that ate the legs do not hold it up
           under++;
           const k = KIND[grid[b]];
           if (k === K_POWDER) {

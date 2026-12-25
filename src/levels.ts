@@ -29,13 +29,14 @@ export const LEVELS: Level[] = [
     },
   },
   {
-    id: 'fuse', name: 'Mend the Fuse', sky: 'dusk', tools: ['gunpowder', 'fire'], ink: 320, par: [130, 210], brush: 1,
-    brief: 'The fuse to the vault is broken in three places. Patch the gaps with gunpowder, then light it at the far end.',
+    id: 'fuse', name: 'Mend the Fuse', sky: 'dusk', tools: ['gunpowder'], ink: 320, par: [130, 210], brush: 1, plan: true,
+    brief: 'The fuse to the vault is broken in three places. Patch the gaps with gunpowder before the torch at the far end lights it.',
     goals: [{ kind: 'clear', element: E.TNT, n: 0, text: 'TNT left' }],
     shut: [{ x: 206, y: 0, w: 114, h: 200 }],
     build: (c) => {
       rock(c, 0, W - 1, 150);
       for (const [a, b] of [[40, 80], [94, 130], [146, 176], [192, 262]]) c.rect(a, 148, b - a + 1, 2, E.GUNPOWDER);
+      c.rect(38, 148, 2, 2, E.CLONE, E.FIRE);
       c.rect(252, 116, 44, 4, E.WALL); c.rect(292, 116, 4, 34, E.WALL); c.rect(252, 116, 4, 28, E.WALL);
       c.rect(262, 132, 24, 18, E.TNT);
     },
@@ -64,7 +65,7 @@ export const LEVELS: Level[] = [
     },
   },
   {
-    id: 'house-fire', name: 'House Fire', sky: 'night', tools: ['water'], ink: 1000, par: [580, 800], brush: 2,
+    id: 'house-fire', name: 'House Fire', sky: 'night', tools: ['water'], ink: 1000, par: [300, 600], brush: 2,
     brief: 'The boardwalk is burning, and it leads to the house. Put it out before the flames arrive.',
     goals: [{ kind: 'guard', element: E.WOOD, zone: { x: 224, y: 112, w: 50, h: 38 }, share: 0.85, secs: 40, text: 'House still standing' }],
     build: (c) => {
@@ -99,7 +100,7 @@ export const LEVELS: Level[] = [
   },
   {
     id: 'cold-feet', name: 'Cold Feet', sky: 'dusk', tools: ['cryo'], ink: 560, par: [340, 450], brush: 1,
-    brief: 'Cryo turns lava to stone the moment they touch. Give them something to walk on.',
+    brief: 'Cryo turns lava to stone. Give them something to walk on, without any gaps.',
     goals: [{ kind: 'rescue', n: 5, text: 'Safely home' }],
     hatch: { x: 24, y: 129, dir: 1, n: 6 }, door: { x: 296, y: 129 },
     build: (c) => { rock(c, 0, W - 1, 130); c.rect(120, 131, 80, 18, E.LAVA); c.rect(120, 130, 80, 1, E.EMPTY); },
@@ -136,8 +137,8 @@ export const LEVELS: Level[] = [
     },
   },
   {
-    id: 'umbrella', name: 'Umbrella', sky: 'storm', tools: ['wall'], ink: 460, par: [300, 380], brush: 1,
-    brief: 'It is about to rain into the cellar. Put a roof over it that sheds water into the drains on both sides.',
+    id: 'umbrella', name: 'Umbrella', sky: 'storm', tools: ['wall'], ink: 460, par: [250, 340], brush: 1, plan: true,
+    brief: 'It is about to rain into the cellar. Put a roof over it. There are drains on both sides for the water it sheds.',
     goals: [{ kind: 'keepout', element: E.WATER, zone: { x: 130, y: 130, w: 60, h: 34 }, n: 160, secs: 20, text: 'Water in the cellar' }],
     shut: [{ x: 0, y: 0, w: W, h: 60 }],
     build: (c) => {
@@ -192,8 +193,8 @@ export const LEVELS: Level[] = [
     },
   },
   {
-    id: 'lava-fall', name: 'Lava Fall', sky: 'cave', tools: ['wall', 'cryo'], ink: 420, par: [170, 260], brush: 1,
-    brief: 'Lava pours across the way out, into a hole nobody can jump. Two problems, one bottle.',
+    id: 'lava-fall', name: 'Lava Fall', sky: 'cave', tools: ['wall', 'cryo'], ink: 420, par: [170, 260], brush: 1, plan: true,
+    brief: 'Lava will pour across the way out, into a hole nobody can jump. Two problems, one bottle.',
     goals: [{ kind: 'rescue', n: 5, text: 'Safely home' }],
     hatch: { x: 24, y: 139, dir: 1, n: 6 }, door: { x: 296, y: 139 },
     build: (c) => {

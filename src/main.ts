@@ -5,6 +5,7 @@ import {
 import { SCENES } from './scenes';
 import { Book, ENTRIES } from './book';
 import { Clock } from './clock';
+import { costOf } from './game';
 import { Play } from './play';
 import { Shake } from './shake';
 import { Sound } from './sound';
@@ -13,6 +14,7 @@ import { View, clamp, type Cell } from './view';
 // ─── Constants ──────────────────────────────────────────────────
 const UNDO_LIMIT = 20;
 const AUTOSAVE_KEY = 'powderbox.autosave';
+const FORCES_KEY = 'powderbox.forces';
 const SCENE_KEY = 'powderbox.scene';
 const FIRST_SCENE = 'Powder Keg';
 const SPEEDS = [1, 2, 4];
@@ -121,13 +123,14 @@ worker.addEventListener('message', (e: MessageEvent<WorkerOutput>) => onWorker(e
 worker.addEventListener('error', () => toast('The simulation stopped. Reload the page to start it again.'));
 
 // ─── Undo ───────────────────────────────────────────────────────
-const undoStack: ArrayBuffer[] = [];
+const undoStack: { world: ArrayBuffer; scene: number }[] = [];
 
 /** Snapshot the grid before a destructive action. The worker answers in order, so the snapshot precedes it. */
 function pushUndo(): void {
   if (play.level) return;
-  void requestState().then((buf) => {
-    undoStack.push(buf);
+  const scene = state.sceneIndex;
+  void requestState().then((world) => {
+    undoStack.push({ world, scene });
     if (undoStack.length > UNDO_LIMIT) undoStack.shift();
     undoBtn.disabled = false;
   });
@@ -135,10 +138,26 @@ function pushUndo(): void {
 
 function undo(): void {
   if (play.level) return;
-  const buf = undoStack.pop();
-  if (!buf) return;
-  send({ type: 'loadState', data: buf });
+  const last = undoStack.pop();
+  if (!last) return;
+  send({ type: 'loadState', data: last.world });
+  if (last.scene !== state.sceneIndex) adopt(last.scene);
   undoBtn.disabled = undoStack.length === 0;
+  saveSoon();
+}
+
+/** Puts the page in line with a world that did not come from the scene on show: its name, sky and tools. -1 is no scene at all. */
+function adopt(index: number): void {
+  const scene = SCENES[index];
+  state.sceneIndex = index;
+  keepScene();
+  coach.hidden = true;
+  send({ type: 'sky', name: scene?.sky ?? 'night' });
+  state.recent = [];
+  syncQuick();
+  if (scene) setHint(scene.name, scene.description);
+  syncScenes();
+  syncControls();
 }
 
 // ─── Painting ───────────────────────────────────────────────────
@@ -160,7 +179,9 @@ function strike(c: Cell): void {
 }
 
 function blast(c: Cell): void {
-  send({ type: 'explode', x: c.x, y: c.y, radius: BRUSH_SIZES[state.sizeIndex] * 4 + 6 });
+  const radius = BRUSH_SIZES[state.sizeIndex] * 4 + 6;
+  if (play.level && costOf('explode', radius) > play.ink) return toast('Not enough ink for a bomb this big. Try a smaller brush.');
+  send({ type: 'explode', x: c.x, y: c.y, radius });
 }
 
 /** Keep material pouring while the pointer is held still; lightning repeats about six times a second. */
@@ -233,7 +254,8 @@ canvas.addEventListener('pointerdown', (e) => {
     if (!play.level) send({ type: 'pick', x: c.x, y: c.y });
     return;
   } else {
-    beginStroke(e.pointerId, c, e.button === 2 && !play.level ? eraser : state.tool);
+    if (e.button === 2 && play.level && !play.level.tools.includes('eraser')) return;
+    beginStroke(e.pointerId, c, e.button === 2 ? eraser : state.tool);
   }
   ring.hidden = false;
   placeRing(c);
@@ -274,7 +296,7 @@ function release(e: PointerEvent): void {
     if (e.type === 'pointerup') land();
     else { clearTimeout(landing.timer); landing = null; }
   }
-  if (state.hold?.id === e.pointerId) state.hold = null;
+  if (state.hold?.id === e.pointerId) { state.hold = null; saveSoon(); }
   if (e.pointerType === 'touch') {
     touches.delete(e.pointerId);
     if (touches.size < 2) view.endPinch();
@@ -311,12 +333,15 @@ function setHint(title: string, body: string, key?: string): void {
   $('hint').replaceChildren(text, ...(key ? [el('kbd', key)] : []));
 }
 const hintTool = (tool: ToolDef): void => setHint(tool.name, tool.hint, tool.key);
+/** What a game wants the player to keep in mind. It gives way to a tool's hint only while the pointer is on that tool. */
+let brief: [string, string] | null = null;
+const restHint = (): void => (brief ? setHint(...brief) : hintTool(state.tool));
 
 function selectTool(tool: ToolDef): void {
   if (play.level && !play.level.tools.includes(tool.id)) return;
   state.tool = tool;
   if (!state.recent.includes(tool.id)) state.recent = [tool.id, ...state.recent].slice(0, QUICK_SLOTS);
-  hintTool(tool);
+  restHint();
   syncQuick();
   syncControls();
 }
@@ -329,6 +354,8 @@ function setBrush(index: number): void {
 const resizeBrush = (step: number): void => setBrush(state.sizeIndex + step);
 
 function togglePause(): void {
+  if (play.level && !play.live) return;
+  if (play.planning) return play.letGo();
   state.paused = !state.paused;
   state.stepOnce = false;
   syncControls();
@@ -347,6 +374,7 @@ function cycleWind(): void {
   if (play.level) return;
   state.windIndex = (state.windIndex + 1) % WIND.length;
   send({ type: 'wind', direction: WIND[state.windIndex][0] });
+  keepForces();
   syncControls();
 }
 
@@ -354,13 +382,30 @@ function flipGravity(): void {
   if (play.level && !(play.level.gravity && play.live)) return;
   state.gravity = state.gravity === 1 ? -1 : 1;
   send({ type: 'gravity', direction: state.gravity });
+  if (!play.level) keepForces();
+  syncControls();
+}
+
+function keepForces(): void {
+  try { localStorage.setItem(FORCES_KEY, JSON.stringify([state.gravity, state.windIndex])); } catch { /* best effort */ }
+}
+function restoreForces(): void {
+  try {
+    const [g, w] = JSON.parse(localStorage.getItem(FORCES_KEY) ?? '[1,0]') as number[];
+    state.gravity = g === -1 ? -1 : 1;
+    state.windIndex = WIND[w] ? w : 0;
+  } catch { /* the usual ones will do */ }
+  send({ type: 'gravity', direction: state.gravity });
+  send({ type: 'wind', direction: WIND[state.windIndex][0] });
   syncControls();
 }
 
 function clearCanvas(): void {
   if (play.level) return;
   pushUndo();
+  coach.hidden = true;
   send({ type: 'clear' });
+  saveSoon();
 }
 
 function syncControls(): void {
@@ -409,8 +454,13 @@ function startScene(index: number): void {
   syncScenes();
   guide(index);
   view.reset();
-  try { localStorage.setItem(SCENE_KEY, SCENES[index].name); } catch { /* best effort */ }
+  keepScene();
   send({ type: 'generateScene', sceneIndex: index, seed: Math.floor(Math.random() * 2 ** 32), genToken: state.genToken });
+  saveSoon();
+}
+
+function keepScene(): void {
+  try { localStorage.setItem(SCENE_KEY, SCENES[state.sceneIndex]?.name ?? ''); } catch { /* best effort */ }
 }
 
 function newScene(index: number): void {
@@ -459,6 +509,9 @@ async function loadFile(file: File): Promise<void> {
   }
   pushUndo();
   send({ type: 'loadState', data: buf });
+  adopt(-1);
+  setHint('Loaded', file.name.replace(/\.pbox$/, ''));
+  saveSoon();
 }
 
 function toBase64(buf: ArrayBuffer): string {
@@ -475,6 +528,13 @@ function fromBase64(text: string): ArrayBuffer {
   const out = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
   return out.buffer;
+}
+
+/** Saves a moment after a change, so that a reload finds the latest world. */
+let saveTimer = 0;
+function saveSoon(): void {
+  clearTimeout(saveTimer);
+  saveTimer = window.setTimeout(autosave, 200);
 }
 
 function autosave(): void {
@@ -639,7 +699,7 @@ function toolButton(tool: ToolDef): HTMLButtonElement {
   b.innerHTML = `${swatch(tool)}<span class="tool-name">${tool.name}</span>`;
   b.addEventListener('click', () => selectTool(tool));
   b.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') hintTool(tool); });
-  b.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') hintTool(state.tool); });
+  b.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') restHint(); });
   return b;
 }
 
@@ -745,7 +805,7 @@ function buildSceneOptions(): void {
     img.alt = '';
     b.append(img, el('strong', scene.name, 'scene-opt-name'), el('span', scene.description, 'scene-opt-desc'));
     b.addEventListener('click', () => {
-      if (i !== state.sceneIndex) newScene(i);
+      newScene(i); // the same one again is a fresh start
       sceneMenu.hidePopover();
     });
     sceneGrid.append(b);
@@ -786,8 +846,12 @@ const CTRL_COMMANDS: Record<string, () => void> = {
   o: () => fileInput.click(),
 };
 
+/** Space presses a button reached with the keyboard, or one on a game's card; otherwise it pauses. */
+const pressable = (t: EventTarget | null): boolean =>
+  t instanceof HTMLElement && t.closest('button') !== null && (t.closest('#card') !== null || t.matches(':focus-visible'));
+
 window.addEventListener('keydown', (e) => {
-  if (isTyping(e.target)) return;
+  if (isTyping(e.target) || (e.key === ' ' && pressable(e.target))) return;
   if (e.ctrlKey || e.metaKey) {
     const run = CTRL_COMMANDS[e.key.toLowerCase()];
     if (run) {
@@ -797,7 +861,7 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (e.altKey) return;
-  const run = COMMANDS[e.key];
+  const run = COMMANDS[e.key] ?? COMMANDS[e.key.toLowerCase()];
   if (run) {
     e.preventDefault();
     run();
@@ -812,7 +876,7 @@ window.addEventListener('keydown', (e) => {
 
 // Space is handled above; stop a focused button from also activating on release.
 window.addEventListener('keyup', (e) => {
-  if (e.key === ' ' && !isTyping(e.target)) e.preventDefault();
+  if (e.key === ' ' && !isTyping(e.target) && !pressable(e.target)) e.preventDefault();
 });
 
 // ─── Wiring ─────────────────────────────────────────────────────
@@ -862,25 +926,26 @@ if (!('MediaRecorder' in window)) recordBtn.hidden = true;
 
 // ─── Games ──────────────────────────────────────────────────────
 /** The sandbox as it was when the player went off to play. */
-let home: { world: Promise<ArrayBuffer>; gravity: Gravity; tool: ToolDef; size: number; paused: boolean } | null = null;
+let home: { world: Promise<ArrayBuffer>; gravity: Gravity; tool: ToolDef; size: number; paused: boolean; speed: number } | null = null;
 
 const play: Play = new Play({
   send, sound, toast,
   enter(level, fresh) {
     if (!home) {
       autosaveNow();
-      home = { world: requestState(), gravity: state.gravity, tool: state.tool, size: state.sizeIndex, paused: state.paused };
+      home = { world: requestState(), gravity: state.gravity, tool: state.tool, size: state.sizeIndex, paused: state.paused, speed: state.speed };
     }
     state.hold = null;
     state.gravity = 1;
     state.paused = false;
+    brief = [level.name, level.brief];
     coach.hidden = true;
     view.reset();
     $('quick-title').textContent = 'Your tools';
     $('gravity').hidden = !level.gravity;
     if (fresh) setBrush(level.brush);
     selectTool(TOOLS.find((t) => t.id === level.tools[0]) as ToolDef);
-    setHint(level.name, level.brief);
+    restHint();
     syncControls();
   },
   retool(tools) {
@@ -889,13 +954,15 @@ const play: Play = new Play({
   },
   found: () => book.found.size,
   openBook,
-  hint: (title, text) => setHint(title, text),
+  hint(title, text) { brief = [title, text]; restHint(); },
   leave() {
     const h = home;
     home = null;
     if (!h) return;
     state.gravity = h.gravity;
     state.paused = h.paused;
+    state.speed = h.speed;
+    brief = null;
     $('quick-title').textContent = 'Good here';
     $('gravity').hidden = false;
     setBrush(h.size);
@@ -916,7 +983,7 @@ const clock = new Clock();
 
 function nextSteps(now: number): number {
   const due = clock.ticks(now, state.speed);
-  const steps = play.waiting ? 0 : state.paused ? (state.stepOnce ? 1 : 0) : due;
+  const steps = play.waiting || play.planning ? 0 : state.paused ? (state.stepOnce ? 1 : 0) : due;
   state.stepOnce = false;
   return steps;
 }
@@ -951,5 +1018,6 @@ if (restoreAutosave()) {
   if (scene) send({ type: 'sky', name: scene.sky });
   selectTool(TOOLS.find((t) => t.id === scene?.tools[0]) ?? state.tool);
   syncScenes();
+  restoreForces();
 } else startScene(SCENES.findIndex((s) => s.name === FIRST_SCENE));
 requestAnimationFrame(frameLoop);

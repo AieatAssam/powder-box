@@ -1,8 +1,8 @@
 {
   "name": "powderbox",
   "private": true,
-  "version": "1.0.0",
-  "description": "Falling-sand physics sandbox for the browser: 25 materials, 12 generated scenes, no runtime dependencies.",
+  "version": "1.1.0",
+  "description": "Falling-sand physics sandbox and puzzle game for the browser: 32 materials, 16 generated scenes, 18 puzzles, a daily puzzle and a survival mode, no runtime dependencies.",
   "homepage": "https://aieatassam.github.io/powder-box/",
   "repository": {
     "type": "git",
@@ -12,6 +12,8 @@
     "falling-sand",
     "cellular-automaton",
     "sandbox",
+    "game",
+    "puzzle",
     "physics",
     "simulation",
     "typescript",
