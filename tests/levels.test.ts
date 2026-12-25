@@ -31,4 +31,9 @@ describe('levels', () => {
       expect(out.map((o) => o.state), JSON.stringify(out)).toEqual(['won', 'won', 'won']);
     });
   }
+  it('says so when the ink left cannot buy the smallest bomb', () => {
+    const l = LEVELS.find((q) => q.id === 'blast-door')!;
+    const g = play(l, [1, 1.5, 2, 2.5].map((at) => ({ at, tool: 'explode', path: [140, 100] })), 60);
+    expect([g.state, g.status().reason]).toEqual(['lost', 'Out of ink.']);
+  });
 });

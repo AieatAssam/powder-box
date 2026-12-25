@@ -7,7 +7,6 @@ export const SOLUTIONS: Record<string, Move[]> = {
   fuse: [
     { at: 0.5, tool: 'gunpowder', path: [81, 147, 93, 147] }, { at: 1, tool: 'gunpowder', path: [131, 147, 145, 147] },
     { at: 1.5, tool: 'gunpowder', path: [177, 147, 191, 147] },
-    { at: 4, tool: 'fire', path: [44, 148] },
   ],
   gap: [{ at: 0.5, tool: 'wood', path: [126, 131, 194, 131] }],
   pegs: [{ at: 0.5, tool: 'sand', path: [172, 12], hold: 4 }],

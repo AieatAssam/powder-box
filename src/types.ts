@@ -130,7 +130,7 @@ export const TOOLS: ToolDef[] = [
   t('snow', 'Snow', 'o', 'Powders', Element.SNOW, 'Drifts on the wind, melts near heat, slowly vanishes in the open.'),
   t('gunpowder', 'Gunpowder', 'p', 'Powders', Element.GUNPOWDER, 'Flashes at a spark and sometimes explodes.'),
   t('ash', 'Ash', 'a', 'Powders', Element.ASH, 'Left by fire. Seeds sprout in it without water and grow twice as tall.'),
-  t('gravel', 'Gravel', undefined, 'Powders', Element.GRAVEL, 'Heavy rubble. Sinks through everything, and lava does not mind it.'),
+  t('gravel', 'Gravel', undefined, 'Powders', Element.GRAVEL, 'Heavy rubble. Sinks in every liquid, and lava does not mind it.'),
   t('thermite', 'Thermite', undefined, 'Powders', Element.THERMITE, 'Light it and it burns through stone, metal, even wall.'),
   t('water', 'Water', '2', 'Fluids', Element.WATER, 'Flows, freezes, boils, feeds plants.'),
   t('oil', 'Oil', '6', 'Fluids', Element.OIL, 'Floats on water and burns fiercely.'),

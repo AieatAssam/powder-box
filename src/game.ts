@@ -2,7 +2,7 @@
 import type { SkyName } from './sky';
 import { Folk } from './folk';
 import type { Sim } from './sim';
-import { Element, KIND, TOOLS, type ToolDef } from './types';
+import { BRUSH_SIZES, Element, KIND, TOOLS, type ToolDef } from './types';
 import { Canvas, mulberry32 } from './scenes';
 
 export interface Rect { x: number; y: number; w: number; h: number }
@@ -40,6 +40,8 @@ export interface Level {
   hatch?: { x: number; y: number; dir: 1 | -1; n: number; every?: number };
   door?: { x: number; y: number };
   gravity?: boolean;
+  /** Nothing moves until the player says so, so the first strokes can be drawn in peace. */
+  plan?: boolean;
   build(c: Canvas): void;
 }
 
@@ -71,6 +73,7 @@ export class Game {
   private sent = 0;
   private saved = 0;
   private dry = 0;
+  private least: number;
   private now: GoalStatus[];
   private base: number[];
   readonly folk: Folk;
@@ -91,6 +94,8 @@ export class Game {
     for (const r of shut) for (let y = Math.max(0, r.y); y < Math.min(sim.h, r.y + r.h); y++) for (let x = Math.max(0, r.x); x < Math.min(sim.w, r.x + r.w); x++) mask[y * sim.w + x] = 1;
     sim.mask = mask;
     sim.ink = level.ink;
+    // Less ink than this buys nothing: the smallest bomb, if bombs are all there is.
+    this.least = level.tools.every((t) => t === 'explode') ? costOf('explode', BRUSH_SIZES[0] * 4 + 6) : 1;
     this.folk = new Folk(sim);
     sim.onBlast = (x, y, r) => this.folk.blast(x, y, r * 0.8);
     this.base = level.goals.map((g) => (g.kind === 'guard' ? this.count(g.element, g.zone) : 0));
@@ -125,7 +130,7 @@ export class Game {
     const door = level.door;
     if (door) folk.list = folk.list.filter((p) => {
       const home = Math.abs(p.x - door.x) <= 2 && Math.abs(p.y - door.y) <= 5;
-      if (home) this.saved++;
+      if (home) { this.saved++; this.dry = 0; }
       return !home;
     });
     if (this.state !== 'play') return;
@@ -141,7 +146,7 @@ export class Game {
       if (g.kind === 'rescue' && hatch && hatch.n - folk.lost < g.n) this.lose('Too many were lost.');
     });
     // Out of ink with nothing left to happen: say so instead of leaving the player waiting.
-    this.dry = this.sim.ink < 1 && !timed ? this.dry + 1 : 0;
+    this.dry = this.sim.ink < this.least && !timed ? this.dry + 1 : 0;
     if (this.dry > (60 * 25) / CHECK) this.lose('Out of ink.');
   }
 

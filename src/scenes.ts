@@ -668,6 +668,193 @@ const oilRig = scene((c) => {
   crate(c, 94, 88, 10, 8, Element.TNT); // a crate of TNT on the rig's lee side
 });
 
+const treeHouses = scene((c) => {
+  const surf = surface(c, 168, 3);
+  for (let x = 68; x < 300; x++) surf[x] = 168;
+  dig(surf, 22, 66, 14);
+  land(c, surf, Element.GRAVEL, 2);
+  flood(c, surf, 22, 66, 171, Element.WATER);
+  fishIn(c, 26, 173, 62, 182, 4);
+  // A spring keeps the pond full and moving, and a colony is shut in under glass with an old stump.
+  c.rect(0, 146, 26, 4, Element.STONE);
+  c.set(23, 150, Element.CLONE, Element.WATER);
+  drain(c, 62, 68, 170);
+  c.rect(73, 154, 15, 14, Element.GLASS);
+  c.rect(75, 156, 11, 10, Element.EMPTY);
+  c.rect(76, 158, 9, 8, Element.WOOD);
+  for (let n = 0; n < 3; n++) c.set(76 + n * 4, 157, Element.TERMITE);
+  // Every house stands on one trunk, and rope bridges tie three of them together. No clones up there: they would hold it all up.
+  const deck: number[] = [];
+  for (let k = 0; k < 4; k++) {
+    const x = 98 + k * 58, y = 168 - (k === 0 ? 52 : ri(c, 44, 92));
+    deck.push(y);
+    for (const [dx, dy, r] of [[0, -22, 13], [-14, -14, 9], [14, -14, 9]]) c.disc(x + dx, y + dy, r, Element.PLANT);
+    c.rect(x - 2, y, 5, 168 - y, Element.WOOD);
+    for (const side of [-1, 1]) c.line(x, y + 12, x + side * 11, y + 1, Element.WOOD, 2);
+    hut(c, x - 9, y, 18, 11);
+    c.rect(x - 6, y - 8, 3, 3, Element.GLASS);
+    c.rect(x - 15, y, 31, 2, Element.WOOD);
+    for (let n = 0; n < 5; n++) vine(c, x + ri(c, -14, 14), y + 2, ri(c, 3, 9));
+  }
+  for (let k = 1; k < 3; k++) {
+    const x0 = 113 + k * 58, y0 = deck[k], dy = deck[k + 1] - y0;
+    for (let i = 0; i <= 28; i++) {
+      const y = Math.round(y0 + (dy * i) / 28 + 5 * Math.sin((i / 28) * Math.PI));
+      c.rect(x0 + i, y, 1, Math.abs(dy) > 28 ? 3 : 2, Element.WOOD);
+      if (i % 4 === 0) c.rect(x0 + i, y - 3, 1, 3, Element.WOOD);
+    }
+  }
+  for (const x of [126, 184, 242]) { c.rect(x, 158, 2, 10, Element.STONE); lantern(c, x - 2, 153); }
+  crate(c, 254, 168, 9, 7, Element.SEED);
+  tree(c, 306, surf[306], ri(c, 16, 24));
+  // A second nest, sealed in the rock under the houses.
+  const nx = ri(c, 130, 220);
+  c.disc(nx, 184, 5, Element.EMPTY);
+  c.set(nx, 184, Element.CLONE, Element.TERMITE);
+  buried(c, 6, [Element.WATER, Element.SAND, Element.GAS], 178);
+});
+
+/** A glass bulb hanging under live metal at (x, y): it fills with gas and flashes on every pulse. */
+function bulb(c: Canvas, x: number, y: number): void {
+  c.disc(x, y + 8, 6, Element.GLASS);
+  c.disc(x, y + 8, 4, Element.EMPTY);
+  c.rect(x, y, 1, 7, Element.METAL);
+  c.set(x, y + 12, Element.CLONE, Element.GAS);
+}
+
+const powerStation = scene((c) => {
+  const surf = surface(c, 170, 0);
+  land(c, surf, Element.GRAVEL, 2);
+  // Cooling towers, then the battery hall and its busbar.
+  for (const cx of [91, 127]) {
+    for (let y = 122; y < 170; y++) {
+      const half = Math.round(8 + ((y - 134) / 14) ** 2);
+      c.rect(cx - half, y, 2 * half + 1, 1, Element.STONE);
+      if (y < 128) c.rect(cx - half + 2, y, 2 * half - 3, 1, Element.EMPTY);
+    }
+    c.rect(cx - 5, 127, 11, 1, Element.CLONE, Element.SMOKE);
+  }
+  c.rect(8, 128, 64, 42, Element.STONE);
+  c.rect(11, 131, 58, 36, Element.EMPTY);
+  for (let k = 0; k < 4; k++) {
+    c.rect(15 + k * 13, 150, 9, 17, Element.BATTERY);
+    c.rect(18 + k * 13, 145, 3, 5, Element.METAL);
+  }
+  c.rect(15, 143, 50, 2, Element.METAL);
+  c.rect(40, 96, 2, 47, Element.METAL);
+  // The line runs on stone pylons, is broken in the middle, and carries on to the town.
+  for (const x of [109, 146, 172, 226, 280]) {
+    c.rect(x - 1, 100, 3, 70, Element.STONE);
+    c.rect(x - 5, 104, 11, 2, Element.STONE);
+  }
+  c.rect(40, 96, 107, 2, Element.METAL);
+  c.rect(172, 96, 109, 2, Element.METAL);
+  for (const x of [146, 172]) c.rect(x - 1, 94, 3, 6, Element.METAL);
+  for (const x of [62, 91, 127, 188, 212, 242, 266]) bulb(c, x, 98);
+  for (const x of [200, 226, 254]) {
+    c.rect(x - 4, 88, 9, 8, Element.METAL);
+    c.rect(x - 3, 88, 7, 7, Element.FIREWORK);
+  }
+  for (let x = 180; x < 270;) {
+    const w = ri(c, 15, 22), h = ri(c, 24, 50);
+    c.rect(x, 170 - h, w, h, Element.STONE);
+    for (let y = 174 - h; y < 166; y += 6) for (let xx = x + 3; xx < x + w - 3; xx += 5) if (c.rng() < 0.7) c.rect(xx, y, 2, 3, Element.GLASS);
+    x += w + ri(c, 2, 5);
+  }
+  // Past a second break: a rod down into a store of TNT.
+  c.rect(288, 150, 26, 20, Element.STONE);
+  c.rect(291, 154, 20, 13, Element.TNT);
+  c.rect(300, 96, 2, 58, Element.METAL);
+  buried(c, 8, [Element.OIL, Element.GAS, Element.WATER, Element.LAVA], 178);
+});
+
+const bankVault = scene((c) => {
+  const surf = surface(c, 66, 0);
+  land(c, surf, Element.GRAVEL, 2);
+  // The bank: a pediment on columns, with an alarm that flashes on every pulse of its battery.
+  c.rect(118, 60, 116, 6, Element.STONE);
+  c.rect(122, 26, 108, 5, Element.STONE);
+  for (let k = 0; k < 7; k++) c.rect(126 + k * 7, 25 - k, 100 - k * 14, 1, Element.STONE);
+  for (let x = 126; x < 226; x += 16) c.rect(x, 31, 4, 29, Element.STONE);
+  c.rect(168, 31, 18, 2, Element.METAL);
+  c.rect(182, 33, 4, 5, Element.BATTERY);
+  bulb(c, 172, 33);
+  // The vault: wall all round, a metal door on the right, gold, glass and rubies inside.
+  c.rect(110, 126, 116, 58, Element.WALL);
+  c.rect(116, 132, 104, 46, Element.EMPTY);
+  c.rect(220, 146, 6, 32, Element.METAL);
+  for (let k = 0; k < 4; k++) {
+    const x = 119 + k * 25, h = ri(c, 10, 17);
+    for (let j = 0; j < h; j++) c.rect(x + (j >> 1), 177 - j, 22 - 2 * (j >> 1), 1, k % 2 ? Element.SAND : Element.FIREWORK);
+  }
+  for (const x of [142, 190]) { c.rect(x, 152, 1, 26, Element.METAL); c.rect(x - 5, 151, 11, 1, Element.METAL); c.rect(x - 2, 148, 5, 3, Element.GLASS); }
+  // The robbers' way in: a cabin, a ladder, and a tunnel that ends on the vault roof under a heap of thermite.
+  c.rect(34, 66, 9, 58, Element.EMPTY);
+  c.line(38, 118, 176, 118, Element.EMPTY, 15);
+  hut(c, 26, 66, 25, 14, true);
+  c.rect(35, 62, 7, 4, Element.EMPTY);
+  for (let y = 68; y < 124; y += 4) c.rect(34, y, 4, 1, Element.WOOD);
+  c.rect(34, 66, 1, 59, Element.WOOD);
+  for (let x = 62; x < 140; x += 26) { c.rect(x, 111, 2, 15, Element.WOOD); c.rect(x - 4, 111, 10, 1, Element.WOOD); }
+  for (let j = 0; j < 10; j++) c.rect(152 + j, 125 - j, 21 - 2 * j, 1, Element.THERMITE);
+  c.rect(154, 126, 17, 5, Element.THERMITE); // they have already cut through all but the last of the wall
+  jar(c, 88, 125, 16, 9, Element.THERMITE, 6, Element.METAL);
+  lantern(c, 74, 111);
+  // Next door the builders pour cement all day into a pit that never fills.
+  c.rect(262, 66, 42, 26, Element.EMPTY);
+  drain(c, 263, 302, 90);
+  for (const x of [258, 306]) c.rect(x, 34, 2, 32, Element.METAL);
+  c.rect(258, 32, 50, 2, Element.METAL);
+  c.rect(274, 34, 18, 12, Element.METAL);
+  c.rect(278, 46, 10, 1, Element.CLONE, Element.CEMENT);
+  c.rect(238, 60, 14, 6, Element.GRAVEL);
+  buried(c, 9, [Element.WATER, Element.GAS, Element.OIL, Element.GRAVEL], 84);
+});
+
+const moonBase = scene((c) => {
+  const surf = surface(c, 128, 7);
+  for (let x = 0; x < W; x++) if (x < 88 || x > 226) surf[x] = Math.round(128 + (surf[x] - 128) * 0.3); else surf[x] = 128;
+  dig(surf, 104, 216, 42);
+  land(c, surf, 0);
+  for (let x = 0; x < W; x++) if (x < 84 || x > 236) c.rect(x, surf[x], 1, 3, Element.SNOW);
+  flood(c, surf, 104, 216, 142, Element.LAVA);
+  // A vent feeds the lava lake and a drain in the shore keeps it level.
+  c.rect(206, 131, 10, 2, Element.STONE);
+  c.set(206, 133, Element.CLONE, Element.LAVA);
+  drain(c, 104, 109, 142);
+  // The cryo tank hangs right over it.
+  for (const x of [94, 222]) c.rect(x, 62, 4, 68, Element.METAL);
+  c.rect(94, 58, 132, 4, Element.METAL);
+  for (const x of [136, 182]) c.rect(x, 62, 2, 6, Element.METAL);
+  c.rect(130, 68, 60, 30, Element.GLASS);
+  c.rect(132, 70, 56, 26, Element.CRYO);
+  // A garden under glass.
+  c.disc(52, 126, 25, Element.GLASS);
+  c.disc(52, 126, 23, Element.EMPTY);
+  c.rect(26, 126, 52, 26, Element.STONE);
+  c.rect(31, 124, 22, 2, Element.ASH);
+  for (let x = 32; x < 52; x += ri(c, 3, 5)) c.set(x, 123, Element.SEED);
+  jar(c, 58, 125, 14, 9, Element.WATER, 6);
+  c.set(64, 121, Element.FISH);
+  // A rocket packed with fireworks over a thermite booster, and a battery hut whose lamp flashes.
+  c.rect(250, 124, 40, 12, Element.STONE);
+  c.rect(262, 78, 16, 44, Element.METAL);
+  for (let k = 0; k < 8; k++) c.rect(262 + k, 77 - k, 16 - 2 * k, 1, Element.METAL);
+  c.rect(264, 82, 12, 26, Element.FIREWORK);
+  c.rect(264, 108, 12, 12, Element.THERMITE);
+  c.rect(268, 90, 4, 4, Element.GLASS);
+  for (const side of [-1, 1]) c.line(270 + side * 9, 110, 270 + side * 14, 123, Element.METAL, 2);
+  const bx = ri(c, 298, 304);
+  c.rect(bx, 116, 8, 16, Element.STONE);
+  c.rect(bx + 1, 110, 6, 6, Element.BATTERY);
+  c.rect(bx + 3, 94, 2, 16, Element.METAL);
+  c.rect(bx - 4, 92, 16, 2, Element.METAL);
+  bulb(c, bx - 4, 94);
+  for (const x of [ri(c, 8, 20), ri(c, 240, 250)]) c.set(x, 0, Element.CLONE, Element.SNOW);
+  c.disc(ri(c, 30, 80), 26, 10, Element.ICE);
+  buried(c, 9, [Element.ICE, Element.CRYO, Element.WATER, Element.GAS], 150);
+});
+
 // ─── Registry ───────────────────────────────────────────────────
 export interface SceneInfo {
   name: string;
@@ -695,6 +882,10 @@ export const SCENES: SceneInfo[] = [
   { name: 'Desert Oasis', description: 'Palms drink at the pool, the pyramid hides a trap over its treasure, and the sun will crack.', tools: ['explode', 'lightning', 'acid', 'seed', 'water'], spot: { x: 262, y: 120, text: 'Crack the pyramid' }, sky: 'desert', generate: desertOasis },
   { name: 'Crystal Cave', description: 'A dripping cavern of ice and glass lit by a lava pool, with an old camp by the ladder.', tools: ['explode', 'seed', 'lava', 'water', 'lightning'], spot: { x: 160, y: 60, text: 'Shatter the crystals' }, sky: 'cave', generate: crystalCave },
   { name: 'Oil Rig', description: 'The drill has stopped just short of the reservoir, so finish the job and mind the flare.', tools: ['explode', 'fire', 'oil', 'lightning', 'wall'], spot: { x: 160, y: 162, text: 'Finish the well' }, sky: 'sea', generate: oilRig },
+  { name: 'Tree Houses', description: 'Four houses stand on one trunk each, three of them share a bridge, and termites love wood.', tools: ['termite', 'fire', 'explode', 'water', 'seed'], spot: { x: 93, y: 160, text: 'Let termites loose' }, sky: 'forest', generate: treeHouses },
+  { name: 'Power Station', description: 'The batteries pulse once a second but the line to town is cut, so bridge the gap with metal and mind the TNT at the far end.', tools: ['metal', 'lightning', 'battery', 'water', 'explode'], spot: { x: 159, y: 97, text: 'Join the wire' }, sky: 'night', generate: powerStation },
+  { name: 'Bank Vault', description: 'The tunnel is dug and the thermite is heaped on the vault roof, so all it needs is a light.', tools: ['fire', 'thermite', 'explode', 'cement', 'acid'], spot: { x: 162, y: 114, text: 'Light the thermite' }, sky: 'dusk', generate: bankVault },
+  { name: 'Moon Base', description: 'A tank of cryo hangs over a lake of lava, with a glass garden on one side and a loaded rocket on the other.', tools: ['explode', 'cryo', 'thermite', 'lava', 'lightning'], spot: { x: 160, y: 94, text: 'Crack the tank' }, sky: 'frost', generate: moonBase },
 ];
 
 /**

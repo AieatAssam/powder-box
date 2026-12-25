@@ -42,11 +42,12 @@ const NAMES = [
   'Volcano', 'Waterfall Canyon', 'Frozen Lake', 'Hourglass', 'Powder Keg',
   'Fireworks Night', 'Hanging Gardens', 'Gas Mine', "Alchemist's Lab",
   'Desert Oasis', 'Crystal Cave', 'Oil Rig',
+  'Tree Houses', 'Power Station', 'Bank Vault', 'Moon Base',
 ];
 const idx = (name: string) => NAMES.indexOf(name);
 
 describe('scene registry', () => {
-  it('has exactly 12 scenes with the expected names in order', () => {
+  it('has exactly 16 scenes with the expected names in order', () => {
     expect(SCENES.map((s) => s.name)).toEqual(NAMES);
   });
 
@@ -180,6 +181,24 @@ describe('simulation at t=600', () => {
     expect(initial).toBeGreaterThan(0);
     for (let t = 0; t < 1500; t++) sim.step();
     expect(sim.count(Element.FIREWORK)).toBeLessThan(initial);
+  }, SIM_TIMEOUT);
+});
+
+describe('the newer scenes wait for the player, then pay off', () => {
+  const act: [string, number, (sim: Sim, x: number, y: number) => void][] = [
+    ['Tree Houses', Element.WOOD, (sim, x, y) => sim.paint(x, y, x, y, Element.TERMITE, 3)],
+    ['Power Station', Element.FIREWORK, (sim, x, y) => sim.paint(x - 12, y, x + 13, y, Element.METAL, 1)],
+    ['Bank Vault', Element.FIREWORK, (sim, x, y) => sim.paint(x, y, x, y, Element.FIRE, 2)],
+    ['Moon Base', Element.CRYO, (sim, x, y) => sim.explode(x, y, 18)],
+  ];
+  for (const [name, elem, play] of act) it(name, () => {
+    const sim = loadSim(idx(name), 1), { x, y } = SCENES[idx(name)].spot;
+    const initial = sim.count(elem);
+    for (let t = 0; t < 600; t++) sim.step();
+    const left = sim.count(elem);
+    expect(left, 'untouched').toBeGreaterThanOrEqual(0.9 * initial);
+    for (let t = 0; t < 300; t++) { if (t < (name === 'Moon Base' ? 1 : 10)) play(sim, x, y); sim.step(); }
+    expect(sim.count(elem), 'after the first move').toBeLessThan(0.95 * left);
   }, SIM_TIMEOUT);
 });
 

@@ -895,9 +895,9 @@ export class Sim {
       const f = FLAM[n];
       if (f > 0 && this.rng() < f) this.ignite(j, n);
     }
-    const uy = y - g;
-    // Thin films and stream edges crust over; a pool with lava all around stays molten.
-    if (uy >= 0 && uy < this.h && grid[uy * w + x] === 0 && this.rng() < 1 / 700 && this.countAround(i, E_LAVA) <= 2) {
+    const uy = y - g, under = grid[(y + g) * w + x];
+    // Thin films lying on something crust over; a pool with lava all around stays molten, and so does a stream in the air.
+    if (uy >= 0 && KD[under] !== K_EMPTY && under !== E_LAVA && uy < this.h && grid[uy * w + x] === 0 && this.rng() < 1 / 700 && this.countAround(i, E_LAVA) <= 2) {
       this.place(i, E_STONE);
       return;
     }
@@ -1041,7 +1041,9 @@ export class Sim {
   }
 
   private stone(i: number, x: number, y: number): void {
-    if ((this.nb(x, y) & B_LAVA) && this.rng() < 1 / 3000) { this.put(i, E_LAVA, 0); this.note(Re.REMELT); }
+    // A crust with air above it stays cool enough to walk on.
+    const up = i - this.gravity * this.w;
+    if ((this.nb(x, y) & B_LAVA) && this.rng() < 1 / 3000 && this.grid[up] !== E_EMPTY) { this.put(i, E_LAVA, 0); this.note(Re.REMELT); }
   }
 
   private steam(i: number, x: number, y: number): void {
