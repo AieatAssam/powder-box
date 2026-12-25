@@ -241,6 +241,9 @@ export class Sim {
     return true;
   }
 
+  /** Send a cell of e flying from (x, y). */
+  hurl(x: number, y: number, e: number, vx: number, vy: number, life = 0): void { this.debris.add(x, y, vx, vy, e, life); }
+
   /** `emit` (optional) is the element a painted Clone cell starts out pouring. */
   paint(x0: number, y0: number, x1: number, y1: number, element: number, radius: number, emit = 0): void {
     if (!(Number.isFinite(x0) && Number.isFinite(y0) && Number.isFinite(x1) && Number.isFinite(y1) && Number.isFinite(radius))) return;

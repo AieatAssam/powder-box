@@ -19,8 +19,8 @@ export interface Person {
   dir: 1 | -1;
   fell: number; breath: number; hp: number; stuck: number;
   shirt: number;
-  /** Stands still instead of walking. */
-  idle: boolean;
+  /** Strolls about and shies away from danger, instead of marching on. */
+  local: boolean;
 }
 
 const SHIRTS = [[235, 88, 72], [250, 196, 60], [90, 200, 130], [96, 170, 250], [226, 120, 220], [240, 240, 240]];
@@ -28,15 +28,19 @@ const SHIRTS = [[235, 88, 72], [250, 196, 60], [90, 200, 130], [96, 170, 250], [
 export class Folk {
   list: Person[] = [];
   lost = 0;
-  /** Where the last few came to grief, for a puff of smoke. */
+  /** Harm is multiplied by this. */
+  toughness = 1;
   private t = 0;
 
   constructor(private world: Grid) {}
 
   clear(): void { this.list = []; this.lost = 0; this.t = 0; }
+  heal(): void { for (const p of this.list) { p.hp = HEALTH; p.breath = 0; } }
+  /** Room for a person to stand at x with their feet at y. */
+  free(x: number, y: number): boolean { return this.fits(x, y); }
 
-  add(x: number, y: number, dir: 1 | -1, idle = false): void {
-    this.list.push({ x, y, dir, fell: 0, breath: 0, hp: HEALTH, stuck: 0, shirt: (this.list.length + this.lost) % SHIRTS.length, idle });
+  add(x: number, y: number, dir: 1 | -1, local = false): void {
+    this.list.push({ x, y, dir, fell: 0, breath: 0, hp: HEALTH, stuck: 0, shirt: (this.list.length + this.lost) % SHIRTS.length, local });
   }
 
   private at(x: number, y: number): number {
@@ -85,12 +89,13 @@ export class Folk {
   private live(p: Person): boolean {
     let hurt = this.harm(p.x, p.y + 1);
     for (let k = 0; k < TALL; k++) hurt = Math.max(hurt, this.harm(p.x, p.y - k));
-    p.hp = hurt ? p.hp - hurt : Math.min(HEALTH, p.hp + 0.25);
+    p.hp = hurt ? p.hp - hurt * this.toughness : Math.min(HEALTH, p.hp + 0.25);
     if (p.hp <= 0) return false;
 
     // Something fell on them, or the ground rose: climb out if there is room above.
     if (!this.fits(p.x, p.y)) {
       p.stuck++;
+      if (p.local && (p.hp -= 0.4) <= 0) return false; // crushed
       if (this.fits(p.x, p.y - 1)) { p.y--; p.stuck = 0; }
       else if (!this.firm(p.x, p.y - TALL) && this.firm(p.x, p.y)) p.y--;
       return p.stuck < 150;
@@ -110,12 +115,25 @@ export class Folk {
     }
     if (p.fell > DEADLY_FALL) return false;
     p.fell = 0;
-    if (p.idle || this.t % (wet ? PACE * 2 : PACE) !== 0) return true;
+    if (this.t % (wet ? PACE * 2 : PACE) !== 0) return true;
+    if (p.local && !hurt) {
+      const whim = Math.imul(this.t + p.x * 7 + p.shirt * 977, 0x9e3779b1) >>> 24;
+      if (this.danger(p)) p.dir = p.dir === 1 ? -1 : 1;
+      else if (whim < 3) p.dir = p.dir === 1 ? -1 : 1;
+      else if (whim < 150) return true; // stands about
+    }
     const loose = KIND[this.at(p.x + p.dir, p.y)] === K_POWDER;
     for (let up = 0; up <= (loose ? SCRAMBLE : CLIMB); up++) {
       if (this.fits(p.x + p.dir, p.y - up)) { p.x += p.dir; p.y -= up; return true; }
     }
     p.dir = p.dir === 1 ? -1 : 1;
+    return true;
+  }
+
+  /** Something nasty, or a long drop, in the next few steps. */
+  private danger(p: Person): boolean {
+    for (let a = 1; a <= 4; a++) for (let k = -1; k < TALL; k++) if (this.harm(p.x + p.dir * a, p.y - k)) return true;
+    for (let d = 1; d <= 9; d++) if (this.firm(p.x + p.dir * 2, p.y + d) || this.firm(p.x + p.dir * 2, p.y)) return false;
     return true;
   }
 
@@ -125,7 +143,7 @@ export class Folk {
       if (x >= 0 && y >= 0 && x < w && y < h) px[y * w + x] = 0xff000000 | (b << 16) | (g << 8) | r;
     };
     for (const p of this.list) {
-      const s = SHIRTS[p.shirt], stride = !p.idle && p.fell === 0 && ((p.x + p.y) & 1) === 0;
+      const s = SHIRTS[p.shirt], stride = p.fell === 0 && ((p.x + p.y) & 1) === 0;
       dot(p.x, p.y - 4, 250, 214, 178);
       dot(p.x + p.dir, p.y - 4, 250, 214, 178);
       dot(p.x, p.y - 5, 74, 48, 40);

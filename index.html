@@ -41,6 +41,7 @@
           <button type="button" class="btn btn--quiet" id="sound">Sound on</button>
           <button type="button" class="btn btn--quiet sandbox" id="save">Save to a file</button>
           <button type="button" class="btn btn--quiet sandbox" id="load">Load a file</button>
+          <button type="button" class="btn btn--quiet" id="book-open" aria-haspopup="dialog">Discoveries</button>
           <button type="button" class="btn btn--quiet" id="record" aria-pressed="false">Record a video</button>
           <button type="button" class="btn btn--quiet" id="help-open" aria-haspopup="dialog">Help</button>
         </div>
@@ -69,6 +70,7 @@
             <canvas id="view" width="320" height="200" aria-label="Simulation canvas. Pointer or touch to paint matter."></canvas>
             <svg class="marks" id="marks" viewBox="0 0 320 200" aria-hidden="true"></svg>
             <div class="brush-ring" id="brush-ring" hidden></div>
+            <div class="found" id="found" role="status" hidden></div>
             <div class="coach" id="coach" hidden><span id="coach-text"></span></div>
           </div>
           <button type="button" class="btn zoom-reset" id="zoom-reset" hidden>Zoom out</button>
@@ -85,6 +87,7 @@
 
         <div class="transport" role="toolbar" aria-label="Simulation controls">
           <button type="button" class="ctl" id="retry"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12a7 7 0 1 1-2-5"/><path d="M19 3v5h-5"/></svg><span>Retry</span></button>
+          <button type="button" class="ctl ctl--primary" id="go"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M13.5 2 5 13.5h6L9.5 22 19 10h-6z"/></svg><span>Let it come</span></button>
           <button type="button" class="ctl sandbox" id="undo" disabled><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6 4 11l5 5"/><path d="M4 11h10a5 5 0 0 1 0 10h-3"/></svg><span>Undo</span></button>
           <button type="button" class="ctl ctl--primary" id="play"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path id="play-icon" d="M8 5v14M16 5v14"/></svg><span id="play-label">Pause</span></button>
           <button type="button" class="ctl" id="step" hidden><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5l9 7-9 7z"/><path d="M19 5v14"/></svg><span>Step</span></button>
@@ -108,8 +111,28 @@
         <span class="feature-note" id="daily-note"></span>
         <span class="feature-side" id="daily-streak"></span>
       </button>
+      <button type="button" class="feature feature--village" id="village">
+        <span class="feature-kind">Survive as long as you can</span>
+        <strong class="feature-name">Last Village</strong>
+        <span class="feature-note">Meteors, acid rain, lava. Build, brace, pick a gift, and see how many rounds you last.</span>
+        <span class="feature-side" id="village-best"></span>
+      </button>
+      <button type="button" class="feature feature--village" id="book-link">
+        <strong class="feature-name feature-name--small">Discoveries</strong>
+        <span class="feature-note">Every reaction you set off yourself goes in the book.</span>
+        <span class="feature-side" id="book-count"></span>
+      </button>
       <div class="hub-row"><h3>Puzzles</h3><span id="star-count"></span></div>
       <div class="levels" id="levels"></div>
+    </dialog>
+
+    <dialog id="book" class="hub" aria-labelledby="book-title">
+      <div class="dialog-head">
+        <h2 id="book-title">Discoveries</h2>
+        <button type="button" class="btn" id="book-close">Close</button>
+      </div>
+      <p class="book-note" id="book-note"></p>
+      <ul class="entries" id="entries"></ul>
     </dialog>
 
     <dialog id="help" aria-labelledby="help-title">
@@ -121,7 +144,7 @@
         <li>Pick a material, then press and drag on the picture. Hold still to keep pouring.</li>
         <li>On a touch screen, pinch with two fingers to zoom in and move around.</li>
         <li>With a mouse, the right button erases, the wheel changes the brush, and the middle button picks up whatever is under the pointer.</li>
-        <li>Games has puzzles to solve with a limited bottle of ink, and a new one every day. Your sandbox waits while you play.</li>
+        <li>Games has puzzles to solve with a limited bottle of ink, a new one every day, and a village to keep alive. Your sandbox waits while you play.</li>
         <li>Everything reacts with something. Fire, water, lava and acid are good places to start.</li>
       </ul>
       <h3 class="group-name">Keyboard</h3>

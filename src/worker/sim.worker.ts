@@ -2,6 +2,7 @@
 import { Sim } from '../sim';
 import { GRID_W, GRID_H, type WorkerInput, type FrameMessage, type PickedMessage, type StateMessage } from '../types';
 import { Game } from '../game';
+import { Village } from '../survival';
 import { LEVELS } from '../levels';
 import { mirrored } from '../progress';
 import { SCENES, buildScenePlacement } from '../scenes';
@@ -12,7 +13,7 @@ const ctx = self as unknown as {
 };
 
 let sim = new Sim(GRID_W, GRID_H);
-let game: Game | null = null;
+let game: Game | Village | null = null;
 let run = 0;
 
 function endGame(): void {
@@ -25,7 +26,8 @@ function frame(extra: Partial<FrameMessage> = {}): void {
   const particles = sim.render(pixels);
   if (game) {
     game.draw(new Uint32Array(pixels.buffer));
-    extra.game = game.status();
+    if (game instanceof Game) extra.game = game.status();
+    else extra.village = game.status();
     extra.run = run;
   }
   const msg: FrameMessage = { type: 'frame', pixels, particles, effects: sim.takeEffects(), seen: sim.takeSeen(), ...extra };
@@ -51,6 +53,14 @@ ctx.onmessage = (e: MessageEvent<WorkerInput>) => {
       if (level) game = new Game(sim, m.mirror ? mirrored(level, sim.w) : level, m.seed);
       break;
     }
+    case 'survive':
+      endGame();
+      run = m.run;
+      game = new Village(sim, m.seed);
+      break;
+    case 'choose':
+      if (game instanceof Village) game.choose(m.id);
+      break;
     case 'endGame':
       endGame();
       break;
@@ -75,7 +85,7 @@ ctx.onmessage = (e: MessageEvent<WorkerInput>) => {
       sim.wind = m.direction;
       break;
     case 'gravity':
-      if (game && !game.level.gravity) break;
+      if (game && !(game instanceof Game && game.level.gravity)) break;
       sim.gravity = m.direction;
       break;
     case 'generateScene':
