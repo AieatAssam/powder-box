@@ -1,7 +1,7 @@
 // Thin adapter: maps WorkerInput messages onto the Sim engine and posts frames back.
 import { Sim } from '../sim';
 import { GRID_W, GRID_H, type WorkerInput, type FrameMessage, type PickedMessage, type StateMessage } from '../types';
-import { buildScenePlacement } from '../scenes';
+import { SCENES, buildScenePlacement } from '../scenes';
 
 const ctx = self as unknown as {
   postMessage(msg: unknown, transfer?: Transferable[]): void;
@@ -13,7 +13,7 @@ let sim = new Sim(GRID_W, GRID_H);
 function frame(extra: Partial<FrameMessage> = {}): void {
   const pixels = new Uint8ClampedArray(sim.w * sim.h * 4);
   const particles = sim.render(pixels);
-  const msg: FrameMessage = { type: 'frame', pixels, particles, ...extra };
+  const msg: FrameMessage = { type: 'frame', pixels, particles, effects: sim.takeEffects(), seen: sim.takeSeen(), ...extra };
   ctx.postMessage(msg, [pixels.buffer as ArrayBuffer]);
 }
 
@@ -50,7 +50,9 @@ ctx.onmessage = (e: MessageEvent<WorkerInput>) => {
     case 'generateScene':
       sim.clear();
       try {
+        sim.setSky(SCENES[m.sceneIndex].sky);
         sim.loadCells(buildScenePlacement(m.sceneIndex, m.seed));
+        if (SCENES[m.sceneIndex].sky !== 'room') sim.bury();
       } catch {
         // Bad scene index or generator failure: leave the grid empty and still reply.
       }
@@ -62,6 +64,10 @@ ctx.onmessage = (e: MessageEvent<WorkerInput>) => {
       ctx.postMessage(msg, [data]);
       break;
     }
+    case 'sky':
+      sim.setSky(m.name);
+      if (m.name !== 'room') sim.bury();
+      break;
     case 'pick': {
       const i = m.y * sim.w + m.x;
       ctx.postMessage({ type: 'picked', element: sim.grid[i], life: sim.life[i] } satisfies PickedMessage);

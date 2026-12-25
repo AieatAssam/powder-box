@@ -1,3 +1,5 @@
+import type { SkyName } from './sky';
+
 // Shared contract between the simulation engine (src/sim.ts), the worker,
 // the scene generators and the UI. Element IDs are stable: they are stored
 // in save files.
@@ -29,8 +31,15 @@ export const enum Element {
   VOID = 23,
   TNT = 24,
   FISH = 25,
+  GRAVEL = 26,
+  METAL = 27,
+  BATTERY = 28,
+  CEMENT = 29,
+  CRYO = 30,
+  THERMITE = 31,
+  TERMITE = 32,
 }
-export const ELEMENT_COUNT = 26;
+export const ELEMENT_COUNT = 33;
 
 // ─── Material table ─────────────────────────────────────────────
 export const enum Kind { EMPTY = 0, POWDER = 1, LIQUID = 2, GAS = 3, SOLID = 4, ENERGY = 5 }
@@ -77,6 +86,13 @@ def(Element.CLONE, { name: 'Clone', kind: Kind.SOLID, density: 255, flammability
 def(Element.VOID, { name: 'Void', kind: Kind.SOLID, density: 255, flammability: 0, colors: [[34, 8, 48], [46, 12, 64], [26, 4, 38]] });
 def(Element.TNT, { name: 'TNT', kind: Kind.SOLID, density: 255, flammability: 1, colors: [[196, 48, 40], [176, 40, 34], [212, 60, 50]] });
 def(Element.FISH, { name: 'Fish', kind: Kind.POWDER, density: 30, flammability: 0, colors: [[255, 150, 40]] });
+def(Element.GRAVEL, { name: 'Gravel', kind: Kind.POWDER, density: 80, flammability: 0, colors: [[112, 104, 104], [96, 90, 92], [128, 120, 116], [84, 78, 82]] });
+def(Element.METAL, { name: 'Metal', kind: Kind.SOLID, density: 255, flammability: 0, colors: [[136, 146, 164], [146, 156, 174], [128, 138, 156]] });
+def(Element.BATTERY, { name: 'Battery', kind: Kind.SOLID, density: 255, flammability: 0, colors: [[86, 176, 96], [70, 156, 82], [104, 196, 110]] });
+def(Element.CEMENT, { name: 'Cement', kind: Kind.LIQUID, density: 65, flammability: 0, colors: [[158, 152, 142]] });
+def(Element.CRYO, { name: 'Cryo', kind: Kind.LIQUID, density: 28, flammability: 0, colors: [[170, 240, 255]], glow: true });
+def(Element.THERMITE, { name: 'Thermite', kind: Kind.POWDER, density: 62, flammability: 0.3, colors: [[150, 78, 62], [128, 64, 54], [168, 96, 74], [140, 140, 146]] });
+def(Element.TERMITE, { name: 'Termite', kind: Kind.POWDER, density: 40, flammability: 0.4, colors: [[236, 200, 150]] });
 
 /** Typed-array lookups for hot loops (indexed by Element). */
 export const KIND = Uint8Array.from(MATERIALS, m => m.kind);
@@ -112,25 +128,32 @@ export const TOOLS: ToolDef[] = [
   t('snow', 'Snow', 'o', 'Powders', Element.SNOW, 'Drifts on the wind, melts near heat, slowly vanishes in the open.'),
   t('gunpowder', 'Gunpowder', 'p', 'Powders', Element.GUNPOWDER, 'Flashes at a spark and sometimes explodes.'),
   t('ash', 'Ash', 'a', 'Powders', Element.ASH, 'Left by fire. Seeds sprout in it without water and grow twice as tall.'),
+  t('gravel', 'Gravel', undefined, 'Powders', Element.GRAVEL, 'Heavy rubble. Sinks through everything, and lava does not mind it.'),
+  t('thermite', 'Thermite', undefined, 'Powders', Element.THERMITE, 'Light it and it burns through stone, metal, even wall.'),
   t('water', 'Water', '2', 'Fluids', Element.WATER, 'Flows, freezes, boils, feeds plants.'),
   t('oil', 'Oil', '6', 'Fluids', Element.OIL, 'Floats on water and burns fiercely.'),
   t('lava', 'Lava', '8', 'Fluids', Element.LAVA, 'Sets fire to anything that burns, boils water, cools into stone.'),
   t('acid', 'Acid', '9', 'Fluids', Element.ACID, 'Eats everything except glass and wall. Water dilutes it.'),
+  t('cement', 'Cement', undefined, 'Fluids', Element.CEMENT, 'Pours like mud, then sets into stone after a few seconds.'),
+  t('cryo', 'Cryo', undefined, 'Fluids', Element.CRYO, 'Freezes water, turns lava to stone, snuffs out fire.'),
   t('wall', 'Wall', '4', 'Solids', Element.WALL, 'Immovable. Only the heart of an explosion breaks it.'),
   t('wood', 'Wood', '5', 'Solids', Element.WOOD, 'Burns slowly down to ash. Water puts it out.'),
   t('stone', 'Stone', 'q', 'Solids', Element.STONE, 'Cooled lava. Slowly melts again where lava touches it.'),
   t('ice', 'Ice', 'i', 'Solids', Element.ICE, 'Freezes water it touches, melts near heat.'),
   t('glass', 'Glass', 'l', 'Solids', Element.GLASS, 'Holds acid and lava. Explosions shatter it.'),
   t('tnt', 'TNT', 'x', 'Solids', Element.TNT, 'A block that blows a big hole when fire reaches it. Sets off its neighbours.'),
+  t('metal', 'Metal', undefined, 'Solids', Element.METAL, 'Carries electricity from lightning or a battery to anything it touches.'),
   t('gas', 'Gas', 'm', 'Fluids', Element.GAS, 'Rises, collects under ceilings, goes up at one spark.'),
   t('steam', 'Steam', 't', 'Fluids', Element.STEAM, 'Rises, cools, rains back down.'),
   t('seed', 'Seed', 'd', 'Life', Element.SEED, 'Sprouts a vine when it lands near water or on ash.'),
   t('plant', 'Plant', '7', 'Life', Element.PLANT, 'Drinks the water it touches and grows taller. Burns fast.'),
   t('fish', 'Fish', 'h', 'Life', Element.FISH, 'Swims in water, eats seeds to breed, flops and dies on dry land.'),
+  t('termite', 'Termite', undefined, 'Life', Element.TERMITE, 'Eats wood and plants, breeds, and brings houses down.'),
   t('fire', 'Fire', '3', 'Energy', Element.FIRE, 'Spreads to anything that burns.'),
   t('firework', 'Firework', 'f', 'Energy', Element.FIREWORK, 'Light it: it launches and bursts in colour.'),
   t('explode', 'Bomb', 'e', 'Energy', Element.EMPTY, 'Click to detonate. The blast throws loose material outward.', 'explode'),
   t('lightning', 'Lightning', 'z', 'Energy', Element.EMPTY, 'Strikes from the sky. Fuses sand to glass where it lands.', 'lightning'),
+  t('battery', 'Battery', undefined, 'Energy', Element.BATTERY, 'Sends a pulse through metal that touches it, about once a second.'),
   src('spring', 'Spring', 'j', Element.WATER, 'Pours water forever.'),
   src('vent', 'Vent', 'u', Element.LAVA, 'Pours lava forever.'),
   src('jet', 'Gas jet', 'y', Element.GAS, 'Leaks gas forever. Keep sparks away, or do not.'),
@@ -143,6 +166,24 @@ export const TOOLS: ToolDef[] = [
 
 export const BRUSH_SIZES = [1, 2, 3, 5, 8, 14] as const;
 export type BrushSize = (typeof BRUSH_SIZES)[number];
+
+// ─── Reactions: things the engine reports the first time they happen in a frame ───
+// Ids are stored in the player's browser, so add new ones at the end.
+export const enum R {
+  GLASS, STONE, STEAM, FREEZE, MELT, SPROUT, ASH_ROOT, ASH, GUNPOWDER, TNT, CHAIN, FIREWORK, ACID, FUMES, DILUTE,
+  FISH_BREED, FISH_COOK, RAIN, REMELT, FULGURITE, DOUSE, OIL_FIRE, GAS_FIRE, CLONE, COLLAPSE, CONDUCT, CIRCUIT, SET,
+  CRYO_FREEZE, CRYO_LAVA, SNOWFALL, THERMITE, TERMITE, RUBBLE, SHATTER, DRINK,
+}
+export const REACTION_COUNT = 36;
+
+/** What a frame sounded and felt like. Counts are per frame, sizes are the largest of the frame. */
+export interface Effects {
+  /** Radius of the biggest blast, 0 for none, and where it was. */
+  boom: number; boomX: number; boomY: number;
+  zap: number; pop: number; thud: number; shatter: number; hiss: number;
+  /** Cells burning, and cells of liquid on the move. */
+  fire: number; flow: number;
+}
 
 // ─── Grid constants ─────────────────────────────────────────────
 export const GRID_W = 320;
@@ -176,6 +217,8 @@ export type WorkerInput =
   /** Replies with a `state` message containing a full save buffer (header included). */
   | { type: 'saveState' }
   /** Replies with a `picked` message naming what is at (x, y). */
+  /** Change the backdrop without touching the world. */
+  | { type: 'sky'; name: SkyName }
   | { type: 'pick'; x: number; y: number }
   /** `data` is a full save buffer (header included). Invalid buffers are ignored. */
   | { type: 'loadState'; data: ArrayBuffer };
@@ -187,6 +230,9 @@ export interface FrameMessage {
   pixels: Uint8ClampedArray;
   /** Number of non-empty cells. */
   particles: number;
+  effects: Effects;
+  /** Reactions (R ids) that happened since the last frame. */
+  seen: number[];
   /** Set only on the frame produced by `generateScene`. */
   sceneGenToken?: number;
 }

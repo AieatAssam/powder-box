@@ -4,6 +4,8 @@ import {
 } from './types';
 import { SCENES } from './scenes';
 import { Clock } from './clock';
+import { Shake } from './shake';
+import { Sound } from './sound';
 import { View, clamp, type Cell } from './view';
 
 // ─── Constants ──────────────────────────────────────────────────
@@ -71,6 +73,9 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, text: string, cls = '
   return node;
 }
 
+const sound = new Sound();
+const shake = new Shake(canvas);
+
 // ─── Worker ─────────────────────────────────────────────────────
 const worker = new Worker(new URL('./worker/sim.worker.ts', import.meta.url), { type: 'module' });
 const send = (msg: WorkerInput, transfer: Transferable[] = []): void => worker.postMessage(msg, transfer);
@@ -97,6 +102,8 @@ function onWorker(msg: WorkerOutput): void {
   }
   state.awaiting = false;
   state.frame = msg;
+  sound.play(msg.effects, !state.paused);
+  if (msg.effects.boom) shake.kick(msg.effects.boom);
   if (msg.sceneGenToken !== undefined && msg.sceneGenToken === state.genToken) {
     state.sceneBusy = false;
   }
@@ -143,7 +150,7 @@ function strike(c: Cell): void {
 }
 
 function blast(c: Cell): void {
-  send({ type: 'explode', x: c.x, y: c.y, radius: BRUSH_SIZES[state.sizeIndex] * 3 + 4 });
+  send({ type: 'explode', x: c.x, y: c.y, radius: BRUSH_SIZES[state.sizeIndex] * 4 + 6 });
 }
 
 /** Keep material pouring while the pointer is held still; lightning repeats about six times a second. */
@@ -170,6 +177,7 @@ function placeRing(c: Cell): void {
 function beginStroke(id: number, c: Cell, tool: ToolDef): void {
   const now = performance.now();
   coach.hidden = true;
+  sound.unlock();
   pushUndo();
   state.hold = { id, cell: c, tool, lastStrike: now, lastPour: now };
   if (tool.action === 'explode') blast(c);
@@ -353,6 +361,7 @@ function syncControls(): void {
   $('gravity').setAttribute('aria-pressed', String(state.gravity === -1));
   $('gravity').setAttribute('aria-label', `Gravity pulls ${state.gravity === 1 ? 'down' : 'up'}`);
   $('gravity-icon').style.rotate = state.gravity === 1 ? '' : '180deg';
+  $('sound').textContent = sound.on ? 'Sound on' : 'Sound off';
   $('state-badge').hidden = !state.paused;
 }
 
@@ -546,15 +555,15 @@ function toast(text: string): void {
 // ─── Palette and help, generated from TOOLS ─────────────────────
 /** A few pixels of the real material, drawn from its colours, so a tile looks like what it pours. */
 function sample(tool: ToolDef): string {
-  const c = document.createElement('canvas');
-  c.width = 14;
-  c.height = 6;
+  const c = document.createElement('canvas'), px = 6;
+  c.width = 14 * px;
+  c.height = 6 * px;
   const g = c.getContext('2d') as CanvasRenderingContext2D;
   const colors = MATERIALS[tool.emit ?? tool.element].colors;
-  for (let y = 0; y < c.height; y++) for (let x = 0; x < c.width; x++) {
+  for (let y = 0; y < 6; y++) for (let x = 0; x < 14; x++) {
     const h = Math.imul(x + 3, 73856093) ^ Math.imul(y + 5, 19349663) ^ (x * y);
     g.fillStyle = `rgb(${colors[Math.abs(h >> 3) % colors.length]})`;
-    g.fillRect(x, y, 1, 1);
+    g.fillRect(x * px, y * px, px, px);
   }
   return c.toDataURL();
 }
@@ -757,6 +766,7 @@ on('wind', cycleWind);
 on('gravity', flipGravity);
 on('clear', clearCanvas);
 on('undo', undo);
+on('sound', () => { sound.toggle(); syncControls(); });
 on('zoom-reset', () => view.reset());
 const onMenu = (id: string, fn: () => void): void => on(id, () => { menu.hidePopover(); fn(); });
 onMenu('new-scene', () => newScene(nextSceneIndex()));
@@ -782,7 +792,7 @@ window.addEventListener('drop', (e) => {
 });
 
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) autosave();
+  if (document.hidden) { autosave(); sound.suspend(); } else sound.resume();
 });
 window.setInterval(autosave, AUTOSAVE_MS);
 
@@ -801,6 +811,7 @@ function nextSteps(now: number): number {
 /** Draws the latest frame and keeps exactly one tick in flight (backpressure). */
 function frameLoop(now: number): void {
   requestAnimationFrame(frameLoop);
+  shake.frame();
   const frame = state.frame;
   if (frame) {
     // The frame's buffer is transferred from the worker, so it is a plain ArrayBuffer.
@@ -823,7 +834,9 @@ buildSceneOptions();
 view.fit();
 send({ type: 'init', width: GRID_W, height: GRID_H });
 if (restoreAutosave()) {
-  selectTool(TOOLS.find((t) => t.id === SCENES[state.sceneIndex]?.tools[0]) ?? state.tool);
+  const scene = SCENES[state.sceneIndex];
+  if (scene) send({ type: 'sky', name: scene.sky });
+  selectTool(TOOLS.find((t) => t.id === scene?.tools[0]) ?? state.tool);
   syncScenes();
 } else startScene(SCENES.findIndex((s) => s.name === FIRST_SCENE));
 requestAnimationFrame(frameLoop);

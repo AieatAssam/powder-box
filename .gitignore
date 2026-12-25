@@ -4,3 +4,4 @@ test-screenshots/
 *.local
 .claude/
 .hallmark/
+.DS_Store
