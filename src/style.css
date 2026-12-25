@@ -435,6 +435,97 @@ dialog .group-name { margin-top: var(--space-md); }
 .shortcuts dt { white-space: nowrap; }
 .shortcuts dd { color: var(--color-ink-2); }
 
+/* ─── Games ─── */
+.btn--go, .btn--go:hover:not(:disabled) { background: var(--color-accent); color: var(--color-accent-ink); border-color: var(--color-ink); }
+.games { position: relative; margin-left: auto; flex: none; }
+.games + .leave + .menu-open { margin-left: 0; }
+/* Today's puzzle is still to do. */
+.games.has-news::after { content: ""; position: absolute; top: -5px; right: -5px; width: 10px; height: 10px; border-radius: 50%; background: var(--color-accent-2); border: 2px solid var(--color-paper); }
+.game-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-md); }
+.leave { margin-left: auto; flex: none; }
+.gaming .scenes, .gaming .games, .gaming .sandbox, .gaming .tabs, .gaming .group[data-group], .gaming .badge { display: none; }
+body:not(.gaming) :is(.game-title, .leave, .hud, #retry, .marks) { display: none; }
+.rail #quick { grid-template-columns: repeat(auto-fill, minmax(4.4rem, 1fr)); }
+
+.stars { color: var(--color-accent-2); letter-spacing: 0.1em; white-space: nowrap; }
+.hud { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2xs) var(--space-md); min-height: 28px; }
+.goals { min-width: 0; font-size: var(--text-md); font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.goals.is-done { color: var(--color-accent-2); }
+.ink { display: flex; align-items: center; gap: var(--space-xs); flex: 0 1 22rem; font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
+.ink-bar { position: relative; flex: 1; min-width: 4rem; height: 14px; border: 2px solid var(--color-rule); border-radius: var(--radius-card); background: var(--color-shade); overflow: hidden; }
+.ink-bar i { position: absolute; inset: 0 auto 0 0; background: var(--color-accent); }
+.ink-bar b { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--color-ink); }
+.ink-left { min-width: 4.2em; text-align: right; color: var(--color-ink-2); }
+
+.marks { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.marks .zone { fill: none; stroke: var(--color-accent-2); stroke-width: 1; stroke-dasharray: 4 3; }
+.marks .shut { fill: url(#hatch); stroke: none; }
+.marks .hatch { fill: var(--color-ink); opacity: 0.13; }
+
+.card {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: min(24rem, calc(100% - 2 * var(--space-sm)));
+  height: fit-content;
+  max-height: calc(100% - 2 * var(--space-xs));
+  overflow-y: auto;
+  display: grid;
+  gap: var(--space-xs);
+  padding: var(--space-md);
+  background: var(--color-paper-2);
+  border: 2px solid var(--color-ink);
+  border-radius: var(--radius-card);
+  box-shadow: 6px 6px 0 var(--color-shade);
+}
+.card[hidden] { display: none; }
+.card h2 { font-size: var(--text-lg); max-width: none; }
+.card p { font-size: var(--text-sm); line-height: 1.4; color: var(--color-ink-2); }
+.card .stars { font-size: var(--text-2xl); line-height: 1; color: var(--color-accent-2); }
+.card-actions { display: flex; gap: var(--space-xs); margin-top: var(--space-2xs); }
+.card-actions .btn { flex: 1; }
+
+.hub { width: min(46rem, calc(100% - 2 * var(--space-sm))); }
+.feature {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-2xs) var(--space-md);
+  width: 100%;
+  padding: var(--space-md);
+  text-align: left;
+  color: var(--color-ink);
+  background: var(--color-paper-3);
+  border: 2px solid var(--color-accent);
+  border-radius: var(--radius-card);
+  cursor: pointer;
+}
+.feature:hover { border-color: var(--color-ink); }
+.feature-kind { font-size: var(--text-sm); color: var(--color-ink-2); }
+.feature-name { grid-column: 1; font-size: var(--text-xl); font-weight: 900; line-height: 1.1; }
+.feature-note { grid-column: 1; font-size: var(--text-sm); line-height: 1.4; color: var(--color-ink-2); }
+.feature-side { grid-area: 1 / 2 / 4 / 3; align-self: center; font-weight: 700; color: var(--color-accent-2); }
+.hub-row { display: flex; justify-content: space-between; align-items: baseline; margin: var(--space-lg) 0 var(--space-xs); font-size: var(--text-md); }
+.hub-row span { font-size: var(--text-sm); color: var(--color-ink-2); }
+.levels { display: grid; grid-template-columns: repeat(auto-fill, minmax(5.5rem, 1fr)); gap: var(--space-xs); }
+.level {
+  display: grid;
+  gap: var(--space-2xs);
+  align-content: space-between;
+  min-height: 6rem;
+  padding: var(--space-xs);
+  text-align: left;
+  color: var(--color-ink);
+  background: var(--color-paper);
+  border: 2px solid var(--color-rule);
+  border-radius: var(--radius-card);
+  cursor: pointer;
+}
+.level:hover:not(:disabled) { background: var(--color-paper-3); border-color: var(--color-ink); }
+.level:disabled { opacity: 0.45; cursor: not-allowed; }
+.level-no { font: 400 var(--text-xl)/1 var(--font-display); }
+.level-name { font-size: var(--text-sm); font-weight: 700; line-height: 1.2; }
+.level .stars { font-size: var(--text-sm); min-height: 1.2em; }
+
 /* ─── Toast ─── */
 .toast {
   position: fixed;
@@ -453,6 +544,12 @@ dialog .group-name { margin-top: var(--space-md); }
 
 .howto { margin: 0; padding-left: 1.2em; display: grid; gap: var(--space-xs); font-size: var(--text-sm); color: var(--color-ink-2); }
 
+/* A puzzle needs only a few tools, so on a wide screen the picture takes the room. */
+@media (orientation: landscape) and (min-width: 701px) and (min-height: 501px) {
+  .gaming .app { grid-template-columns: 7.5rem minmax(0, 1fr); }
+  .gaming .rail #quick { grid-template-columns: minmax(0, 1fr); }
+}
+
 /* Touch: 44px targets, and no keyboard hints. */
 @media (pointer: coarse) {
   .btn { height: 44px; }
@@ -470,6 +567,10 @@ dialog .group-name { margin-top: var(--space-md); }
   .scenes { flex: 1 1 0; }
 
   .play { padding: 0 0 var(--space-xs); }
+  .hud { padding: var(--space-xs) var(--space-sm) 0; flex-wrap: wrap; }
+  .ink { flex: 1 0 100%; }
+  /* Below the picture, so the puzzle and its ending stay in sight. */
+  .card { position: fixed; inset: auto var(--space-sm) max(var(--space-sm), env(safe-area-inset-bottom)); margin: 0; width: auto; }
   .stage-wrap { flex: none; width: 100%; aspect-ratio: 8 / 5; border-width: 0 0 2px; border-radius: 0; }
   .hint { padding-inline: var(--space-sm); }
 
@@ -489,6 +590,8 @@ dialog .group-name { margin-top: var(--space-md); }
   .play { padding: var(--space-2xs); gap: var(--space-2xs); }
   .rail { border-right: 0; border-left: 2px solid var(--color-rule); }
   .hint { display: none; }
+  .hud { min-height: 20px; }
+  .goals { font-size: var(--text-sm); }
   .transport { flex-wrap: nowrap; }
   .ctl { flex: 1 1 0; min-width: 0; height: 44px; }
   .ctl span { display: none; }
@@ -507,4 +610,8 @@ dialog .group-name { margin-top: var(--space-md); }
 }
 @media (orientation: portrait), (max-width: 700px) {
   .rail { border-right: 0; border-top: 2px solid var(--color-rule); }
+}
+@media (max-width: 480px) {
+  .brand-name { display: none; }
+  .head { padding-left: var(--space-xs); }
 }

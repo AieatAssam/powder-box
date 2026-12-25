@@ -89,6 +89,11 @@ export class Sim {
   gravity: 1 | -1 = 1;
   wind: -1 | 0 | 1 | 2 = 0;
   tickNum = 0;
+  /** Cells the player may still place. Infinite in the sandbox. */
+  ink = Infinity;
+  /** Cells the player may not draw on (1 = shut). */
+  mask: Uint8Array | null = null;
+  onBlast: ((x: number, y: number, r: number) => void) | null = null;
   private stamp: Uint8Array; // cell was written this tick (moved into or created): skip it
   private vel: Uint8Array;   // per-cell fall speed for powders and liquids (not saved)
   private depth: Uint8Array; // render scratch: liquid cells seen so far in each column
@@ -265,6 +270,7 @@ export class Sim {
     // Clamp like paint(): off-grid centres keep their real position, so a far-off blast does nothing.
     const cx = toInt(x, -R - 1, w + R), cy = toInt(y, -R - 1, h + R);
     const inner = (R / 2) * (R / 2), R2 = R * R;
+    this.onBlast?.(cx, cy, R);
     if (R > this.fx.boom) { this.fx.boom = R; this.fx.boomX = cx; this.fx.boomY = cy; }
     const push = 0.9 + R * 0.09;
     for (let dy = -R; dy <= R; dy++) {
@@ -929,20 +935,32 @@ export class Sim {
   /** Flammable cell j of type n catches fire. */
   private ignite(j: number, n: number): void {
     switch (n) {
-      case E_WOOD: if (this.life[j] === 0) this.life[j] = this.ri(130, 220); break;
+      case E_WOOD: if (this.life[j] === 0 && !this.soaked(j)) this.life[j] = this.ri(130, 220); break;
       case E_OIL: this.put(j, E_FIRE, this.ri(30, 50)); this.note(Re.OIL_FIRE); break;
       case E_PLANT: this.chunks.loosen(j); this.put(j, E_FIRE, this.ri(20, 35)); break;
       case E_SEED: case E_TERMITE: this.put(j, E_FIRE, this.ri(20, 35)); break;
       case E_GAS: this.put(j, E_FIRE, this.ri(6, 12)); this.note(Re.GAS_FIRE); break;
       case E_GUNPOWDER:
         this.put(j, E_FIRE, 8);
-        if (this.rng() < 0.2) { this.note(Re.GUNPOWDER); this.explode(j % this.w, (j / this.w) | 0, 4); }
+        // A thin trail burns along like a fuse; packed powder goes off.
+        if (this.rng() < 0.2 && this.countAround(j, E_GUNPOWDER) >= 6) { this.note(Re.GUNPOWDER); this.explode(j % this.w, (j / this.w) | 0, 4); }
         break;
       case E_FIREWORK: this.life[j] = this.ri(25, 45); break;
       case E_TNT: if (this.life[j] === 0) this.life[j] = this.ri(10, 20); break;
       case E_THERMITE: if (this.life[j] === 0) this.life[j] = this.ri(50, 90); break;
       default: break;
     }
+  }
+
+  /** Water lying on wood soaks a few cells into it, and wet wood does not catch. */
+  private soaked(j: number): boolean {
+    for (let k = 1, u = j; k <= 3; k++) {
+      u -= this.gravity * this.w;
+      if (u < 0 || u >= this.grid.length) return false;
+      if (this.grid[u] === E_WATER) return true;
+      if (this.grid[u] !== E_WOOD) return false;
+    }
+    return false;
   }
 
   private wood(i: number, x: number, y: number): void {
@@ -1303,9 +1321,10 @@ export class Sim {
   }
 
   private brush(j: number, e: number, r: number): void {
-    if (e === E_EMPTY) { this.grid[j] = 0; this.life[j] = 0; this.vel[j] = 0; return; }
+    if (this.ink < 1 || this.mask?.[j]) return;
+    if (e === E_EMPTY) { if (this.grid[j] !== 0) this.ink--; this.grid[j] = 0; this.life[j] = 0; this.vel[j] = 0; return; }
     const cur = this.grid[j];
-    if (e === E_FIRE && FLAM[cur] > 0) { this.ignite(j, cur); return; } // a flame brush lights what it touches
+    if (e === E_FIRE && FLAM[cur] > 0) { if (this.life[j] === 0) { this.ignite(j, cur); this.ink--; } return; } // a flame brush lights what it touches
     if (e === E_FISH || e === E_TERMITE) {
       if (cur !== 0 && (e === E_TERMITE || cur !== E_WATER)) return;
       if (r > 0 && this.rng() >= 0.06) return; // a shoal, not a block of fish
@@ -1314,6 +1333,7 @@ export class Sim {
     } else if (cur !== 0 || (r > 0 && this.rng() >= 0.6)) {
       return; // non-solids only fill empty cells, and only most of a stamp unless radius 0
     }
+    this.ink--;
     this.grid[j] = e;
     this.life[j] = this.emit || this.defLife(e);
     this.vel[j] = 0;

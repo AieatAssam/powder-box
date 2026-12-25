@@ -32,12 +32,15 @@
             <div class="scene-grid" id="scene-grid"></div>
           </div>
         </div>
+        <strong class="game-title" id="game-title"></strong>
+        <button type="button" class="btn btn--go games" id="games" aria-haspopup="dialog">Games</button>
+        <button type="button" class="btn leave" id="leave">Back to sandbox</button>
         <button type="button" class="btn btn--quiet menu-open" id="menu-open" popovertarget="menu">Menu</button>
         <div class="menu" id="menu" popover aria-label="Menu">
-          <button type="button" class="btn btn--quiet" id="new-scene">Surprise me</button>
+          <button type="button" class="btn btn--quiet sandbox" id="new-scene">Surprise me</button>
           <button type="button" class="btn btn--quiet" id="sound">Sound on</button>
-          <button type="button" class="btn btn--quiet" id="save">Save to a file</button>
-          <button type="button" class="btn btn--quiet" id="load">Load a file</button>
+          <button type="button" class="btn btn--quiet sandbox" id="save">Save to a file</button>
+          <button type="button" class="btn btn--quiet sandbox" id="load">Load a file</button>
           <button type="button" class="btn btn--quiet" id="record" aria-pressed="false">Record a video</button>
           <button type="button" class="btn btn--quiet" id="help-open" aria-haspopup="dialog">Help</button>
         </div>
@@ -46,37 +49,68 @@
 
       <aside class="rail" id="palette" aria-label="Materials">
         <section class="group quick">
-          <h2 class="group-name">Good here</h2>
+          <h2 class="group-name" id="quick-title">Good here</h2>
           <div class="tools" id="quick"></div>
         </section>
         <div class="tabs" id="tabs" role="group" aria-label="Material groups"></div>
       </aside>
 
       <main class="play">
+        <div class="hud" id="hud">
+          <p class="goals" id="goals"></p>
+          <div class="ink" title="Ink: what you may still draw. The marks show where a star is lost.">
+            <span class="stars" id="ink-stars"></span>
+            <div class="ink-bar"><i id="ink-fill"></i><b id="ink-3"></b><b id="ink-2"></b></div>
+            <span class="ink-left"><span id="ink-left">0</span> ink</span>
+          </div>
+        </div>
         <div class="stage-wrap" id="stage-wrap">
           <div class="stage" id="stage">
             <canvas id="view" width="320" height="200" aria-label="Simulation canvas. Pointer or touch to paint matter."></canvas>
+            <svg class="marks" id="marks" viewBox="0 0 320 200" aria-hidden="true"></svg>
             <div class="brush-ring" id="brush-ring" hidden></div>
             <div class="coach" id="coach" hidden><span id="coach-text"></span></div>
           </div>
           <button type="button" class="btn zoom-reset" id="zoom-reset" hidden>Zoom out</button>
           <span class="badge" id="state-badge" hidden>Paused</span>
+          <div class="card" id="card" role="group" aria-labelledby="card-title" hidden>
+            <h2 id="card-title"></h2>
+            <p class="stars" id="card-stars"></p>
+            <p id="card-text"></p>
+            <div class="card-actions" id="card-actions"></div>
+          </div>
         </div>
 
         <p class="hint" id="hint" aria-live="polite"></p>
 
         <div class="transport" role="toolbar" aria-label="Simulation controls">
-          <button type="button" class="ctl" id="undo" disabled><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6 4 11l5 5"/><path d="M4 11h10a5 5 0 0 1 0 10h-3"/></svg><span>Undo</span></button>
+          <button type="button" class="ctl" id="retry"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12a7 7 0 1 1-2-5"/><path d="M19 3v5h-5"/></svg><span>Retry</span></button>
+          <button type="button" class="ctl sandbox" id="undo" disabled><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6 4 11l5 5"/><path d="M4 11h10a5 5 0 0 1 0 10h-3"/></svg><span>Undo</span></button>
           <button type="button" class="ctl ctl--primary" id="play"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path id="play-icon" d="M8 5v14M16 5v14"/></svg><span id="play-label">Pause</span></button>
           <button type="button" class="ctl" id="step" hidden><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5l9 7-9 7z"/><path d="M19 5v14"/></svg><span>Step</span></button>
           <button type="button" class="ctl" id="speed"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6l7 6-7 6z"/><path d="M13 6l7 6-7 6z"/></svg><span id="speed-label">Speed 1x</span></button>
-          <button type="button" class="ctl" id="wind"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h11a3 3 0 1 0-3-3"/><path d="M3 14h15a3 3 0 1 1-3 3"/></svg><span id="wind-label">No wind</span></button>
+          <button type="button" class="ctl sandbox" id="wind"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h11a3 3 0 1 0-3-3"/><path d="M3 14h15a3 3 0 1 1-3 3"/></svg><span id="wind-label">No wind</span></button>
           <button type="button" class="ctl" id="gravity"><svg class="ico" id="gravity-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v15"/><path d="M6 13l6 6 6-6"/></svg><span id="gravity-label">Gravity</span></button>
-          <button type="button" class="ctl" id="clear"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14"/><path d="M9 7V4h6v3"/><path d="M7 7l1 13h8l1-13"/></svg><span>Clear</span></button>
+          <button type="button" class="ctl sandbox" id="clear"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14"/><path d="M9 7V4h6v3"/><path d="M7 7l1 13h8l1-13"/></svg><span>Clear</span></button>
           <div class="brush" id="brush" role="group" aria-label="Brush size"></div>
         </div>
       </main>
     </div>
+
+    <dialog id="hub" class="hub" aria-labelledby="hub-title">
+      <div class="dialog-head">
+        <h2 id="hub-title">Games</h2>
+        <button type="button" class="btn" id="hub-close">Close</button>
+      </div>
+      <button type="button" class="feature" id="daily">
+        <span class="feature-kind">Today's puzzle</span>
+        <strong class="feature-name" id="daily-name"></strong>
+        <span class="feature-note" id="daily-note"></span>
+        <span class="feature-side" id="daily-streak"></span>
+      </button>
+      <div class="hub-row"><h3>Puzzles</h3><span id="star-count"></span></div>
+      <div class="levels" id="levels"></div>
+    </dialog>
 
     <dialog id="help" aria-labelledby="help-title">
       <div class="dialog-head">
@@ -87,6 +121,7 @@
         <li>Pick a material, then press and drag on the picture. Hold still to keep pouring.</li>
         <li>On a touch screen, pinch with two fingers to zoom in and move around.</li>
         <li>With a mouse, the right button erases, the wheel changes the brush, and the middle button picks up whatever is under the pointer.</li>
+        <li>Games has puzzles to solve with a limited bottle of ink, and a new one every day. Your sandbox waits while you play.</li>
         <li>Everything reacts with something. Fire, water, lava and acid are good places to start.</li>
       </ul>
       <h3 class="group-name">Keyboard</h3>

@@ -33,7 +33,7 @@ export function mulberry32(seed: number): () => number {
 }
 
 // ─── Canvas: a grid of final cell states ────────────────────────
-class Canvas {
+export class Canvas {
   private el = new Uint8Array(W * H).fill(UNSET);
   private life = new Uint8Array(W * H);
   constructor(readonly rng: () => number) {}
@@ -75,6 +75,16 @@ class Canvas {
     if (x < 0 || y < 0 || x >= W || y >= H) return Element.EMPTY;
     const e = this.el[y * W + x];
     return e === UNSET ? Element.EMPTY : e;
+  }
+
+  /** Swap left and right. */
+  mirror(): void {
+    for (let y = 0; y < H; y++) { this.el.subarray(y * W, (y + 1) * W).reverse(); this.life.subarray(y * W, (y + 1) * W).reverse(); }
+  }
+
+  /** Write everything set so far straight into an engine's arrays. */
+  paintOnto(grid: Uint8Array, life: Uint8Array, w: number): void {
+    for (const [x, y, e, l] of this.cells()) { grid[y * w + x] = e; life[y * w + x] = l; }
   }
 
   /** Every cell that holds a non-empty element. */
@@ -129,13 +139,13 @@ function flood(c: Canvas, surf: number[], x0: number, x1: number, level: number,
 }
 
 /** A strip of VOID that only swallows from above: wrapped in WALL because void eats its neighbours. */
-function drain(c: Canvas, x0: number, x1: number, y: number): void {
+export function drain(c: Canvas, x0: number, x1: number, y: number): void {
   c.rect(x0 - 1, y, x1 - x0 + 3, 3, Element.WALL);
   c.rect(x0, y, x1 - x0 + 1, 1, Element.VOID);
 }
 
 // ─── Props ──────────────────────────────────────────────────────
-function tree(c: Canvas, x: number, base: number, h: number): void {
+export function tree(c: Canvas, x: number, base: number, h: number): void {
   const r = Math.round(h / 3);
   c.rect(x - 1, base - h + r, 3, h - r, Element.WOOD);
   c.disc(x, base - h + r, r, Element.PLANT);
@@ -159,7 +169,7 @@ function palm(c: Canvas, x: number, base: number, h: number, lean: number): void
   for (const [dx, dy] of [[-10, 3], [-7, -3], [0, -6], [7, -3], [10, 3]]) c.line(tx, ty, tx + dx, ty + dy, Element.PLANT, 2);
 }
 
-function vine(c: Canvas, x: number, y: number, len: number): void {
+export function vine(c: Canvas, x: number, y: number, len: number): void {
   for (let i = 0; i < len; i++) if (c.rng() < 0.85) c.set(x, y + i, Element.PLANT);
 }
 
@@ -177,7 +187,7 @@ function flask(c: Canvas, cx: number, base: number, r: number, e: number, frac: 
 }
 
 /** Straight-sided open jar of `shell` standing on `base`, holding `fill` rows of e. */
-function jar(c: Canvas, x0: number, base: number, w: number, h: number, e: number, fill: number, shell: number = Element.GLASS): void {
+export function jar(c: Canvas, x0: number, base: number, w: number, h: number, e: number, fill: number, shell: number = Element.GLASS): void {
   c.rect(x0, base - h + 1, w, h, shell);
   c.rect(x0 + 2, base - h + 1, w - 4, h - 2, Element.EMPTY);
   c.rect(x0 + 2, base - 1 - fill, w - 4, fill, e);
@@ -207,7 +217,7 @@ function cactus(c: Canvas, x: number, base: number, h: number): void {
 }
 
 /** A cabin of `w` x `h` wood with a stone roof and a doorway, standing on `base`. `smoke` adds a smoking chimney. */
-function hut(c: Canvas, x: number, base: number, w: number, h: number, smoke = false): void {
+export function hut(c: Canvas, x: number, base: number, w: number, h: number, smoke = false): void {
   if (smoke) {
     c.rect(x + w - 4, base - h - 5, 2, 3, Element.STONE);
     c.set(x + w - 3, base - h - 6, Element.CLONE, Element.SMOKE);
@@ -219,20 +229,20 @@ function hut(c: Canvas, x: number, base: number, w: number, h: number, smoke = f
 }
 
 /** A 5x5 sealed glass lantern at (x, y), its centre an eternal flame. */
-function lantern(c: Canvas, x: number, y: number): void {
+export function lantern(c: Canvas, x: number, y: number): void {
   c.rect(x, y, 5, 5, Element.GLASS);
   c.rect(x + 1, y + 1, 3, 3, Element.EMPTY);
   c.set(x + 2, y + 2, Element.CLONE, Element.FIRE);
 }
 
 /** A wooden crate of `w` x `h` standing on `base`, packed with `inside`. */
-function crate(c: Canvas, x: number, base: number, w: number, h: number, inside: number): void {
+export function crate(c: Canvas, x: number, base: number, w: number, h: number, inside: number): void {
   c.rect(x, base - h, w, h, Element.WOOD);
   c.rect(x + 1, base - h + 1, w - 2, h - 2, inside);
 }
 
 /** Scatter up to `n` fish through water in a box, keeping them at least 3 cells apart. */
-function fishIn(c: Canvas, x0: number, y0: number, x1: number, y1: number, n: number): void {
+export function fishIn(c: Canvas, x0: number, y0: number, x1: number, y1: number, n: number): void {
   let placed = 0;
   for (let t = 0; t < n * 40 && placed < n; t++) {
     const x = ri(c, x0, x1), y = ri(c, y0, y1);
