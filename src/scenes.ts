@@ -662,22 +662,26 @@ export interface SceneInfo {
   name: string;
   /** One sentence telling the player what to try. */
   description: string;
+  /** Tool ids that do something good here. The first one is selected when the scene opens. */
+  tools: string[];
+  /** Where to point a newcomer: grid position and a two or three word instruction. */
+  spot: { x: number; y: number; text: string };
   generate: SceneBuilder;
 }
 
 export const SCENES: SceneInfo[] = [
-  { name: 'Volcano', description: 'The crater never stops welling up, a lava tube waits under one flank, and the cabins below are in the way.', generate: volcano },
-  { name: 'Waterfall Canyon', description: 'A spring-fed lake spills over the cliff, and something is sealed inside the rock behind the falls.', generate: waterfall },
-  { name: 'Frozen Lake', description: 'Fish circle under thick ice while snow falls and something hot stirs below the lake bed.', generate: frozenLake },
-  { name: 'Hourglass', description: 'Three glass timers are running under a shelf of jars; crack one open or flip gravity.', generate: hourglassScene },
-  { name: 'Powder Keg', description: 'Carry a flame from the torch to the fuse, then stand well back from the TNT.', generate: powderKeg },
-  { name: 'Fireworks Night', description: 'Half the rooftop wicks are already burning, the rest are yours to light, and a gas main runs under the street.', generate: fireworksNight },
-  { name: 'Hanging Gardens', description: 'Water steps down the terraces past fish and vines, under a temple whose fire never goes out.', generate: hangingGardens },
-  { name: 'Gas Mine', description: 'Gas has pooled under the gallery roofs, the timbers are dry, and someone left TNT at the bottom.', generate: gasMine },
-  { name: "Alchemist's Lab", description: 'Every flask holds something different, so break the glass and mix them, cabinet of TNT included.', generate: alchemistLab },
-  { name: 'Desert Oasis', description: 'Palms drink at the pool, the pyramid hides a trap over its treasure, and the sun will crack.', generate: desertOasis },
-  { name: 'Crystal Cave', description: 'A dripping cavern of ice and glass lit by a lava pool, with an old camp by the ladder.', generate: crystalCave },
-  { name: 'Oil Rig', description: 'The drill has stopped just short of the reservoir, so finish the job and mind the flare.', generate: oilRig },
+  { name: 'Volcano', description: 'The crater never stops welling up, a lava tube waits under one flank, and the cabins below are in the way.', tools: ['water', 'ice', 'wall', 'tnt', 'seed'], spot: { x: 160, y: 50, text: 'Cool the lava' }, generate: volcano },
+  { name: 'Waterfall Canyon', description: 'A spring-fed lake spills over the cliff, and something is sealed inside the rock behind the falls.', tools: ['explode', 'wall', 'seed', 'lava', 'fish'], spot: { x: 108, y: 112, text: 'Blast the cliff' }, generate: waterfall },
+  { name: 'Frozen Lake', description: 'Fish circle under thick ice while snow falls and something hot stirs below the lake bed.', tools: ['fire', 'explode', 'lava', 'seed', 'lightning'], spot: { x: 160, y: 122, text: 'Melt the ice' }, generate: frozenLake },
+  { name: 'Hourglass', description: 'Three glass timers are running under a shelf of jars; crack one open or flip gravity.', tools: ['explode', 'acid', 'water', 'fire', 'seed'], spot: { x: 160, y: 95, text: 'Crack the glass' }, generate: hourglassScene },
+  { name: 'Powder Keg', description: 'Carry a flame from the torch to the fuse, then stand well back from the TNT.', tools: ['fire', 'gunpowder', 'tnt', 'water', 'wall'], spot: { x: 76, y: 163, text: 'Light the fuse' }, generate: powderKeg },
+  { name: 'Fireworks Night', description: 'Half the rooftop wicks are already burning, the rest are yours to light, and a gas main runs under the street.', tools: ['fire', 'firework', 'lightning', 'tnt', 'water'], spot: { x: 160, y: 100, text: 'Light the rooftops' }, generate: fireworksNight },
+  { name: 'Hanging Gardens', description: 'Water steps down the terraces past fish and vines, under a temple whose fire never goes out.', tools: ['seed', 'water', 'fire', 'lightning', 'fish'], spot: { x: 200, y: 80, text: 'Plant the terraces' }, generate: hangingGardens },
+  { name: 'Gas Mine', description: 'Gas has pooled under the gallery roofs, the timbers are dry, and someone left TNT at the bottom.', tools: ['fire', 'explode', 'water', 'gas', 'lightning'], spot: { x: 170, y: 66, text: 'Light the gas' }, generate: gasMine },
+  { name: "Alchemist's Lab", description: 'Every flask holds something different, so break the glass and mix them, cabinet of TNT included.', tools: ['explode', 'acid', 'lava', 'water', 'fire'], spot: { x: 160, y: 60, text: 'Break the flasks' }, generate: alchemistLab },
+  { name: 'Desert Oasis', description: 'Palms drink at the pool, the pyramid hides a trap over its treasure, and the sun will crack.', tools: ['explode', 'lightning', 'acid', 'seed', 'water'], spot: { x: 262, y: 120, text: 'Crack the pyramid' }, generate: desertOasis },
+  { name: 'Crystal Cave', description: 'A dripping cavern of ice and glass lit by a lava pool, with an old camp by the ladder.', tools: ['explode', 'seed', 'lava', 'water', 'lightning'], spot: { x: 160, y: 60, text: 'Shatter the crystals' }, generate: crystalCave },
+  { name: 'Oil Rig', description: 'The drill has stopped just short of the reservoir, so finish the job and mind the flare.', tools: ['explode', 'fire', 'oil', 'lightning', 'wall'], spot: { x: 160, y: 162, text: 'Finish the well' }, generate: oilRig },
 ];
 
 /**

@@ -22,10 +22,7 @@
   <body>
     <div class="app">
       <header class="head">
-        <div class="brand">
-          <span class="brand-name">PowderBox</span>
-          <span class="badge" id="state-badge" hidden>Paused</span>
-        </div>
+        <span class="brand-name">PowderBox</span>
         <div class="scenes">
           <button type="button" class="btn scene-picker" id="scene-picker" popovertarget="scene-menu">
             <span class="scene-name" id="scene-name">Choose a scene</span>
@@ -34,68 +31,64 @@
           <div class="scene-menu" id="scene-menu" popover aria-label="Scenes">
             <div class="scene-grid" id="scene-grid"></div>
           </div>
-          <button type="button" class="btn" id="new-scene">New scene</button>
         </div>
-        <div class="head-actions">
-          <button type="button" class="btn btn--quiet" id="undo" disabled>Undo</button>
-          <button type="button" class="btn btn--quiet" id="save">Save</button>
-          <button type="button" class="btn btn--quiet" id="load">Load</button>
-          <button type="button" class="btn btn--quiet" id="record" aria-pressed="false">Record</button>
+        <button type="button" class="btn btn--quiet menu-open" id="menu-open" popovertarget="menu">Menu</button>
+        <div class="menu" id="menu" popover aria-label="Menu">
+          <button type="button" class="btn btn--quiet" id="new-scene">Surprise me</button>
+          <button type="button" class="btn btn--quiet" id="save">Save to a file</button>
+          <button type="button" class="btn btn--quiet" id="load">Load a file</button>
+          <button type="button" class="btn btn--quiet" id="record" aria-pressed="false">Record a video</button>
           <button type="button" class="btn btn--quiet" id="help-open" aria-haspopup="dialog">Help</button>
         </div>
         <input type="file" id="file-input" accept=".pbox" hidden />
       </header>
 
-      <aside class="rail" id="palette" aria-label="Materials"></aside>
+      <aside class="rail" id="palette" aria-label="Materials">
+        <section class="group quick">
+          <h2 class="group-name">Good here</h2>
+          <div class="tools" id="quick"></div>
+        </section>
+        <div class="tabs" id="tabs" role="group" aria-label="Material groups"></div>
+      </aside>
 
       <main class="play">
         <div class="stage-wrap" id="stage-wrap">
           <div class="stage" id="stage">
             <canvas id="view" width="320" height="200" aria-label="Simulation canvas. Pointer or touch to paint matter."></canvas>
             <div class="brush-ring" id="brush-ring" hidden></div>
-            <div class="scene-card" id="scene-card" role="status" aria-live="polite"></div>
+            <div class="coach" id="coach" hidden><span id="coach-text"></span></div>
           </div>
-        </div>
-
-        <div class="transport" role="toolbar" aria-label="Simulation controls">
-          <div class="cluster">
-            <button type="button" class="btn btn--primary" id="play">Pause</button>
-            <button type="button" class="btn" id="step" disabled>Step</button>
-          </div>
-          <div class="cluster seg" role="group" aria-label="Speed">
-            <button type="button" class="btn" data-speed="1" aria-pressed="true">1x</button>
-            <button type="button" class="btn" data-speed="2" aria-pressed="false">2x</button>
-            <button type="button" class="btn" data-speed="4" aria-pressed="false">4x</button>
-          </div>
-          <div class="cluster">
-            <button type="button" class="btn" id="wind">Wind calm</button>
-            <button type="button" class="btn" id="gravity">Gravity down</button>
-          </div>
-          <div class="cluster brush" role="group" aria-label="Brush size">
-            <span class="brush-label">Brush</span>
-            <button type="button" class="btn btn--square" id="brush-smaller" aria-label="Smaller brush">&minus;</button>
-            <output id="brush-size" for="brush-smaller brush-larger">3</output>
-            <button type="button" class="btn btn--square" id="brush-larger" aria-label="Larger brush">+</button>
-          </div>
-          <div class="cluster">
-            <button type="button" class="btn" id="clear">Clear</button>
-          </div>
-          <div class="hud">
-            <span><strong id="particles">0</strong> particles</span>
-            <span><strong id="fps">0</strong> fps</span>
-          </div>
+          <button type="button" class="btn zoom-reset" id="zoom-reset" hidden>Zoom out</button>
+          <span class="badge" id="state-badge" hidden>Paused</span>
         </div>
 
         <p class="hint" id="hint" aria-live="polite"></p>
+
+        <div class="transport" role="toolbar" aria-label="Simulation controls">
+          <button type="button" class="ctl" id="undo" disabled><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6 4 11l5 5"/><path d="M4 11h10a5 5 0 0 1 0 10h-3"/></svg><span>Undo</span></button>
+          <button type="button" class="ctl ctl--primary" id="play"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path id="play-icon" d="M8 5v14M16 5v14"/></svg><span id="play-label">Pause</span></button>
+          <button type="button" class="ctl" id="step" hidden><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5l9 7-9 7z"/><path d="M19 5v14"/></svg><span>Step</span></button>
+          <button type="button" class="ctl" id="speed"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6l7 6-7 6z"/><path d="M13 6l7 6-7 6z"/></svg><span id="speed-label">Speed 1x</span></button>
+          <button type="button" class="ctl" id="wind"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h11a3 3 0 1 0-3-3"/><path d="M3 14h15a3 3 0 1 1-3 3"/></svg><span id="wind-label">No wind</span></button>
+          <button type="button" class="ctl" id="gravity"><svg class="ico" id="gravity-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v15"/><path d="M6 13l6 6 6-6"/></svg><span id="gravity-label">Gravity</span></button>
+          <button type="button" class="ctl" id="clear"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14"/><path d="M9 7V4h6v3"/><path d="M7 7l1 13h8l1-13"/></svg><span>Clear</span></button>
+          <div class="brush" id="brush" role="group" aria-label="Brush size"></div>
+        </div>
       </main>
     </div>
 
     <dialog id="help" aria-labelledby="help-title">
       <div class="dialog-head">
-        <h2 id="help-title">Keyboard shortcuts</h2>
+        <h2 id="help-title">How to play</h2>
         <button type="button" class="btn" id="help-close">Close</button>
       </div>
-      <h3 class="group-name">Simulation</h3>
+      <ul class="howto">
+        <li>Pick a material, then press and drag on the picture. Hold still to keep pouring.</li>
+        <li>On a touch screen, pinch with two fingers to zoom in and move around.</li>
+        <li>With a mouse, the right button erases, the wheel changes the brush, and the middle button picks up whatever is under the pointer.</li>
+        <li>Everything reacts with something. Fire, water, lava and acid are good places to start.</li>
+      </ul>
+      <h3 class="group-name">Keyboard</h3>
       <dl class="shortcuts">
         <dt><kbd>Space</kbd></dt><dd>Pause or play</dd>
         <dt><kbd>.</kbd></dt><dd>Step one tick while paused</dd>
@@ -103,11 +96,11 @@
         <dt><kbd>g</kbd></dt><dd>Flip gravity</dd>
         <dt><kbd>c</kbd></dt><dd>Clear</dd>
         <dt><kbd>[</kbd> <kbd>]</kbd></dt><dd>Smaller or larger brush (also the mouse wheel)</dd>
-        <dt><kbd>n</kbd></dt><dd>New random scene</dd>
+        <dt><kbd>n</kbd></dt><dd>Surprise scene</dd>
         <dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Previous or next scene</dd>
         <dt><kbd>r</kbd></dt><dd>Start or stop recording</dd>
       </dl>
-      <h3 class="group-name">Files</h3>
+      <h3 class="group-name">Undo and files</h3>
       <dl class="shortcuts">
         <dt><kbd>Ctrl</kbd>/<kbd>⌘</kbd> <kbd>z</kbd></dt><dd>Undo</dd>
         <dt><kbd>Ctrl</kbd>/<kbd>⌘</kbd> <kbd>s</kbd></dt><dd>Save a .pbox file</dd>

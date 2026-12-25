@@ -1,16 +1,23 @@
 import {
-  BRUSH_SIZES, GRID_H, GRID_W, MATERIALS, SAVE_HEADER_BYTES, SAVE_MAGIC, TOOLS,
+  BRUSH_SIZES, Element, GRID_H, GRID_W, MATERIALS, SAVE_HEADER_BYTES, SAVE_MAGIC, TOOLS,
   type FrameMessage, type Gravity, type ToolDef, type Wind, type WorkerInput, type WorkerOutput,
 } from './types';
 import { SCENES } from './scenes';
+import { Clock } from './clock';
+import { View, clamp, type Cell } from './view';
 
 // ─── Constants ──────────────────────────────────────────────────
 const UNDO_LIMIT = 20;
 const AUTOSAVE_KEY = 'powderbox.autosave';
+const SCENE_KEY = 'powderbox.scene';
+const FIRST_SCENE = 'Powder Keg';
+const SPEEDS = [1, 2, 4];
+const POUR_MS = 15;
+const QUICK_SLOTS = 7;
 const AUTOSAVE_MS = 10_000;
 const RECORD_MS = 30_000;
 const RECORD_TYPES = ['video/mp4', 'video/webm;codecs=vp9', 'video/webm'];
-const WIND: [Wind, string][] = [[0, 'Calm'], [1, 'Right'], [-1, 'Left'], [2, 'Gusts']];
+const WIND: [Wind, string][] = [[0, 'No wind'], [1, 'Wind right'], [-1, 'Wind left'], [2, 'Gusts']];
 /** Hand-drawn icons for the tools that have no material colour. Keyed by tool id. */
 const GLYPHS: Record<string, string> = {
   explode: '<circle cx="11" cy="14" r="6.5"/><path d="M15.5 9.5 19 5.5"/><path d="M17.5 3.5H20v2.5"/>',
@@ -18,11 +25,9 @@ const GLYPHS: Record<string, string> = {
   eraser: '<rect x="4" y="4" width="16" height="16" rx="3" stroke-dasharray="3 2.5"/>',
 };
 
-const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
-
 // ─── State ──────────────────────────────────────────────────────
-interface Cell { x: number; y: number }
-interface Hold { cell: Cell; lastStrike: number }
+/** A press in progress. `tool` is the eraser while the right button is held. */
+interface Hold { id: number; cell: Cell; tool: ToolDef; lastStrike: number; lastPour: number }
 
 const state = {
   tool: TOOLS[0],
@@ -37,12 +42,10 @@ const state = {
   sceneBusy: false,
   awaiting: false,
   frame: null as FrameMessage | null,
-  framesIn: 0,
-  particles: 0,
-  fps: 0,
   hold: null as Hold | null,
   cursor: null as Cell | null,
-  scale: 1,
+  recent: [] as string[],
+  tab: 'Powders',
 };
 
 // ─── DOM ────────────────────────────────────────────────────────
@@ -52,6 +55,8 @@ const ctx = canvas.getContext('2d') as CanvasRenderingContext2D;
 const stage = $('stage');
 const ring = $('brush-ring');
 const picker = $('scene-picker');
+const menu = $('menu');
+const coach = $('coach');
 const sceneMenu = $<HTMLDivElement>('scene-menu');
 const sceneGrid = $('scene-grid');
 const undoBtn = $<HTMLButtonElement>('undo');
@@ -81,17 +86,19 @@ function requestState(): Promise<ArrayBuffer> {
 }
 
 function onWorker(msg: WorkerOutput): void {
+  if (msg.type === 'picked') {
+    const tool = TOOLS.find((t) => t.element === msg.element && t.action === 'paint' && (!t.emit || t.emit === msg.life));
+    if (tool && tool.element !== Element.EMPTY) selectTool(tool);
+    return;
+  }
   if (msg.type === 'state') {
     stateWaiters.shift()?.(msg.data);
     return;
   }
   state.awaiting = false;
   state.frame = msg;
-  state.framesIn++;
-  state.particles = msg.particles;
   if (msg.sceneGenToken !== undefined && msg.sceneGenToken === state.genToken) {
     state.sceneBusy = false;
-    showSceneCard(state.sceneIndex);
   }
 }
 
@@ -118,18 +125,16 @@ function undo(): void {
 }
 
 // ─── Painting ───────────────────────────────────────────────────
-function cellAt(e: PointerEvent | WheelEvent): Cell {
-  const r = canvas.getBoundingClientRect();
-  return {
-    x: clamp(Math.floor(((e.clientX - r.left) / r.width) * GRID_W), 0, GRID_W - 1),
-    y: clamp(Math.floor(((e.clientY - r.top) / r.height) * GRID_H), 0, GRID_H - 1),
-  };
-}
+const eraser = TOOLS.find((t) => t.id === 'eraser') as ToolDef;
+const view = new View($('stage-wrap'), stage, canvas, () => {
+  $('zoom-reset').hidden = view.zoom === 1;
+  if (state.cursor) placeRing(state.cursor);
+});
 
-function paintBetween(from: Cell, to: Cell): void {
+function paintBetween(from: Cell, to: Cell, tool: ToolDef): void {
   send({
     type: 'paint', x0: from.x, y0: from.y, x1: to.x, y1: to.y,
-    element: state.tool.element, radius: BRUSH_SIZES[state.sizeIndex] - 1, emit: state.tool.emit,
+    element: tool.element, radius: BRUSH_SIZES[state.sizeIndex] - 1, emit: tool.emit,
   });
 }
 
@@ -145,8 +150,10 @@ function blast(c: Cell): void {
 function pour(now: number): void {
   const hold = state.hold;
   if (!hold) return;
-  if (state.tool.action === 'paint') paintBetween(hold.cell, hold.cell);
-  else if (state.tool.action === 'lightning' && now - hold.lastStrike > 160) {
+  if (hold.tool.action === 'paint' && now - hold.lastPour >= POUR_MS) {
+    hold.lastPour = now;
+    paintBetween(hold.cell, hold.cell, hold.tool);
+  } else if (hold.tool.action === 'lightning' && now - hold.lastStrike > 160) {
     hold.lastStrike = now;
     strike(hold.cell);
   }
@@ -154,82 +161,151 @@ function pour(now: number): void {
 
 function placeRing(c: Cell): void {
   state.cursor = c;
-  const d = (2 * (BRUSH_SIZES[state.sizeIndex] - 1) + 1) * state.scale;
+  const d = (2 * (BRUSH_SIZES[state.sizeIndex] - 1) + 1) * view.scale;
   ring.style.width = `${d}px`;
   ring.style.height = `${d}px`;
-  ring.style.transform = `translate(${(c.x + 0.5) * state.scale - d / 2}px, ${(c.y + 0.5) * state.scale - d / 2}px)`;
+  ring.style.transform = `translate(${(c.x + 0.5) * view.scale - d / 2}px, ${(c.y + 0.5) * view.scale - d / 2}px)`;
+}
+
+function beginStroke(id: number, c: Cell, tool: ToolDef): void {
+  const now = performance.now();
+  coach.hidden = true;
+  pushUndo();
+  state.hold = { id, cell: c, tool, lastStrike: now, lastPour: now };
+  if (tool.action === 'explode') blast(c);
+  else if (tool.action === 'lightning') strike(c);
+  else paintBetween(c, c, tool);
+}
+
+/** Fingers on the canvas. One draws, two zoom and pan. */
+const touches = new Map<number, { x: number; y: number }>();
+/** A finger that has just landed: it starts drawing after a moment, unless a second finger turns it into a pinch. */
+let landing: { id: number; cell: Cell; timer: number } | null = null;
+
+function land(): void {
+  if (!landing) return;
+  clearTimeout(landing.timer);
+  const { id, cell } = landing;
+  landing = null;
+  beginStroke(id, cell, state.tool);
 }
 
 canvas.addEventListener('pointerdown', (e) => {
+  e.preventDefault();
   canvas.setPointerCapture(e.pointerId);
-  const c = cellAt(e);
-  pushUndo();
-  state.hold = { cell: c, lastStrike: performance.now() };
-  const action = state.tool.action;
-  if (action === 'explode') blast(c);
-  else if (action === 'lightning') strike(c);
-  else paintBetween(c, c);
-  ring.hidden = e.pointerType === 'touch';
+  const c = view.cellAt(e);
+  if (e.pointerType === 'touch') {
+    touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (touches.size === 1) {
+      landing = { id: e.pointerId, cell: c, timer: window.setTimeout(land, 60) };
+    } else {
+      if (landing) clearTimeout(landing.timer);
+      landing = null;
+      state.hold = null;
+      ring.hidden = true;
+      if (touches.size === 2) {
+        const [a, b] = [...touches.values()];
+        view.startPinch(a, b);
+      }
+      return;
+    }
+  } else if (e.button === 1) {
+    send({ type: 'pick', x: c.x, y: c.y });
+    return;
+  } else {
+    beginStroke(e.pointerId, c, e.button === 2 ? eraser : state.tool);
+  }
+  ring.hidden = false;
   placeRing(c);
 });
 
 canvas.addEventListener('pointermove', (e) => {
-  const c = cellAt(e);
-  ring.hidden = e.pointerType === 'touch';
-  placeRing(c);
+  if (e.pointerType === 'touch') {
+    if (!touches.has(e.pointerId)) return;
+    touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (touches.size >= 2) {
+      const [a, b] = [...touches.values()];
+      view.movePinch(a, b);
+      return;
+    }
+  }
+  const c = view.cellAt(e);
   const hold = state.hold;
-  if (!hold) return;
-  if (state.tool.action === 'paint') paintBetween(hold.cell, c);
+  if (e.pointerType !== 'touch' || hold || landing) {
+    ring.hidden = false;
+    placeRing(c);
+  }
+  if (!hold || hold.id !== e.pointerId) return;
+  if (hold.tool.action === 'paint') {
+    // Coalesced points keep a fast curve round instead of cutting its corners.
+    const points = e.getCoalescedEvents?.() ?? [];
+    for (const p of points.length ? points : [e]) {
+      const next = view.cellAt(p);
+      paintBetween(hold.cell, next, hold.tool);
+      hold.cell = next;
+    }
+    hold.lastPour = performance.now();
+  }
   hold.cell = c;
 });
 
-const release = (): void => { state.hold = null; };
+function release(e: PointerEvent): void {
+  if (landing?.id === e.pointerId) {
+    if (e.type === 'pointerup') land();
+    else { clearTimeout(landing.timer); landing = null; }
+  }
+  if (state.hold?.id === e.pointerId) state.hold = null;
+  if (e.pointerType === 'touch') {
+    touches.delete(e.pointerId);
+    if (touches.size < 2) view.endPinch();
+    ring.hidden = true;
+  }
+}
 canvas.addEventListener('pointerup', release);
 canvas.addEventListener('pointercancel', release);
 canvas.addEventListener('pointerleave', () => {
   if (!state.hold) { ring.hidden = true; state.cursor = null; }
 });
+canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
 let wheelDelta = 0;
 canvas.addEventListener('wheel', (e) => {
   e.preventDefault();
+  if (e.ctrlKey) { // a trackpad pinch arrives as ctrl + wheel
+    view.zoomBy(Math.exp(-e.deltaY / 120), { x: e.clientX, y: e.clientY });
+    return;
+  }
   wheelDelta += e.deltaY;
   if (Math.abs(wheelDelta) < 40) return;
   resizeBrush(wheelDelta < 0 ? 1 : -1);
   wheelDelta = 0;
 }, { passive: false });
 
-// ─── Stage fit ──────────────────────────────────────────────────
-// Whole device pixels per cell, so cells are even and the picture does not shimmer.
-function fitStage(): void {
-  const wrap = $('stage-wrap'), dpr = window.devicePixelRatio || 1;
-  const k = Math.max(1, Math.floor(Math.min(wrap.clientWidth * dpr / GRID_W, wrap.clientHeight * dpr / GRID_H)));
-  stage.style.width = `${(k * GRID_W) / dpr}px`;
-  stage.style.height = `${(k * GRID_H) / dpr}px`;
-  state.scale = k / dpr;
-  if (state.cursor) placeRing(state.cursor);
-}
-new ResizeObserver(fitStage).observe($('stage-wrap'));
+new ResizeObserver(() => view.fit()).observe($('stage-wrap'));
 
 // ─── Controls ───────────────────────────────────────────────────
-function setHint(tool: ToolDef): void {
+function setHint(title: string, body: string, key?: string): void {
   const text = document.createElement('span');
   text.className = 'hint-text';
-  text.append(el('strong', tool.name), ` ${tool.hint}`);
-  $('hint').replaceChildren(text, el('kbd', tool.key));
+  text.append(el('strong', title), ` ${body}`);
+  $('hint').replaceChildren(text, ...(key ? [el('kbd', key)] : []));
 }
+const hintTool = (tool: ToolDef): void => setHint(tool.name, tool.hint, tool.key);
 
 function selectTool(tool: ToolDef): void {
   state.tool = tool;
-  setHint(tool);
+  if (!state.recent.includes(tool.id)) state.recent = [tool.id, ...state.recent].slice(0, QUICK_SLOTS);
+  hintTool(tool);
+  syncQuick();
   syncControls();
 }
 
-function resizeBrush(step: number): void {
-  state.sizeIndex = clamp(state.sizeIndex + step, 0, BRUSH_SIZES.length - 1);
-  $('brush-size').textContent = String(BRUSH_SIZES[state.sizeIndex]);
+function setBrush(index: number): void {
+  state.sizeIndex = clamp(index, 0, BRUSH_SIZES.length - 1);
+  for (const [i, b] of [...$('brush').children].entries()) b.setAttribute('aria-pressed', String(i === state.sizeIndex));
   if (state.cursor) placeRing(state.cursor);
 }
+const resizeBrush = (step: number): void => setBrush(state.sizeIndex + step);
 
 function togglePause(): void {
   state.paused = !state.paused;
@@ -241,8 +317,8 @@ function step(): void {
   if (state.paused) state.stepOnce = true;
 }
 
-function setSpeed(speed: number): void {
-  state.speed = speed;
+function cycleSpeed(): void {
+  state.speed = SPEEDS[(SPEEDS.indexOf(state.speed) + 1) % SPEEDS.length];
   syncControls();
 }
 
@@ -267,34 +343,30 @@ function syncControls(): void {
   for (const b of document.querySelectorAll<HTMLButtonElement>('.tool')) {
     b.setAttribute('aria-pressed', String(b.dataset.tool === state.tool.id));
   }
-  for (const b of document.querySelectorAll<HTMLButtonElement>('[data-speed]')) {
-    b.setAttribute('aria-pressed', String(Number(b.dataset.speed) === state.speed));
-  }
-  $('play').textContent = state.paused ? 'Play' : 'Pause';
-  $<HTMLButtonElement>('step').disabled = !state.paused;
-  $('wind').textContent = `Wind ${WIND[state.windIndex][1].toLowerCase()}`;
-  $('gravity').textContent = `Gravity ${state.gravity === 1 ? 'down' : 'up'}`;
+  $('play-label').textContent = state.paused ? 'Play' : 'Pause';
+  $('play-icon').setAttribute('d', state.paused ? 'M7 4l13 8-13 8z' : 'M8 5v14M16 5v14');
+  $('step').hidden = !state.paused;
+  $('speed-label').textContent = `Speed ${state.speed}x`;
+  $('speed').setAttribute('aria-pressed', String(state.speed > 1));
+  $('wind-label').textContent = WIND[state.windIndex][1];
+  $('wind').setAttribute('aria-pressed', String(state.windIndex !== 0));
+  $('gravity').setAttribute('aria-pressed', String(state.gravity === -1));
+  $('gravity').setAttribute('aria-label', `Gravity pulls ${state.gravity === 1 ? 'down' : 'up'}`);
+  $('gravity-icon').style.rotate = state.gravity === 1 ? '' : '180deg';
   $('state-badge').hidden = !state.paused;
 }
 
-function updateHud(now: number): void {
-  state.fps = Math.round((state.framesIn * 1000) / Math.max(1, now - hudAt));
-  state.framesIn = 0;
-  hudAt = now;
-  $('particles').textContent = state.particles.toLocaleString();
-  $('fps').textContent = String(state.fps);
-}
-
 // ─── Scenes ─────────────────────────────────────────────────────
-let cardTimer = 0;
-
-function showSceneCard(index: number): void {
+/** Opens a scene's guidance: its best tools up front, the first one in hand, and a pointer to where to use it. */
+function guide(index: number): void {
   const scene = SCENES[index];
-  const card = $('scene-card');
-  card.replaceChildren(el('strong', scene.name), el('span', scene.description));
-  card.classList.add('is-visible');
-  clearTimeout(cardTimer);
-  cardTimer = window.setTimeout(() => card.classList.remove('is-visible'), 4000);
+  state.recent = [];
+  selectTool(TOOLS.find((t) => t.id === scene.tools[0]) as ToolDef);
+  setHint(scene.name, scene.description);
+  $('coach-text').textContent = scene.spot.text;
+  coach.style.left = `${(scene.spot.x / GRID_W) * 100}%`;
+  coach.style.top = `${(scene.spot.y / GRID_H) * 100}%`;
+  coach.hidden = false;
 }
 
 /** A scene other than the current one, so the same scene never comes up twice in a row. */
@@ -310,6 +382,9 @@ function startScene(index: number): void {
   state.genToken++;
   state.sceneBusy = true;
   syncScenes();
+  guide(index);
+  view.reset();
+  try { localStorage.setItem(SCENE_KEY, SCENES[index].name); } catch { /* best effort */ }
   send({ type: 'generateScene', sceneIndex: index, seed: Math.floor(Math.random() * 2 ** 32), genToken: state.genToken });
 }
 
@@ -393,6 +468,7 @@ function restoreAutosave(): boolean {
     const buf = fromBase64(text);
     if (!isSave(buf)) return false;
     send({ type: 'loadState', data: buf });
+    state.sceneIndex = SCENES.findIndex((s) => s.name === localStorage.getItem(SCENE_KEY));
     return true;
   } catch {
     return false;
@@ -416,7 +492,7 @@ const drawRecordFrame = (): void => recCtx.drawImage(canvas, 0, 0, recCanvas.wid
 function updateRecordButton(): void {
   const secs = Math.floor((performance.now() - recordStart) / 1000);
   const clock = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
-  recordBtn.textContent = recorder ? `Stop ${clock}` : 'Record';
+  recordBtn.textContent = recorder ? `Stop ${clock}` : 'Record a video';
   recordBtn.setAttribute('aria-pressed', String(recorder !== null));
 }
 
@@ -468,14 +544,26 @@ function toast(text: string): void {
 }
 
 // ─── Palette and help, generated from TOOLS ─────────────────────
+/** A few pixels of the real material, drawn from its colours, so a tile looks like what it pours. */
+function sample(tool: ToolDef): string {
+  const c = document.createElement('canvas');
+  c.width = 14;
+  c.height = 6;
+  const g = c.getContext('2d') as CanvasRenderingContext2D;
+  const colors = MATERIALS[tool.emit ?? tool.element].colors;
+  for (let y = 0; y < c.height; y++) for (let x = 0; x < c.width; x++) {
+    const h = Math.imul(x + 3, 73856093) ^ Math.imul(y + 5, 19349663) ^ (x * y);
+    g.fillStyle = `rgb(${colors[Math.abs(h >> 3) % colors.length]})`;
+    g.fillRect(x, y, 1, 1);
+  }
+  return c.toDataURL();
+}
+
 function swatch(tool: ToolDef): string {
   if (GLYPHS[tool.id]) {
     return `<span class="swatch glyph"><svg viewBox="0 0 24 24" aria-hidden="true">${GLYPHS[tool.id]}</svg></span>`;
   }
-  const [c] = MATERIALS[tool.emit ?? tool.element].colors;
-  // Sources show what they pour, framed in the Clone colour.
-  const ring = tool.emit ? `;box-shadow:inset 0 0 0 3px rgb(${MATERIALS[tool.element].colors[0]})` : '';
-  return `<span class="swatch" style="background:rgb(${c})${ring}" aria-hidden="true"></span>`;
+  return `<span class="swatch${tool.emit ? ' swatch--source' : ''}" style="background-image:url(${sample(tool)})" aria-hidden="true"></span>`;
 }
 
 function toolButton(tool: ToolDef): HTMLButtonElement {
@@ -484,14 +572,30 @@ function toolButton(tool: ToolDef): HTMLButtonElement {
   b.className = 'tool';
   b.dataset.tool = tool.id;
   b.setAttribute('aria-pressed', 'false');
-  b.setAttribute('aria-keyshortcuts', tool.key);
+  if (tool.key) b.setAttribute('aria-keyshortcuts', tool.key);
   b.innerHTML = `${swatch(tool)}<span class="tool-name">${tool.name}</span>`;
   b.addEventListener('click', () => selectTool(tool));
-  b.addEventListener('pointerenter', () => setHint(tool));
-  b.addEventListener('pointerleave', () => setHint(state.tool));
-  b.addEventListener('focus', () => setHint(tool));
-  b.addEventListener('blur', () => setHint(state.tool));
+  b.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') hintTool(tool); });
+  b.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') hintTool(state.tool); });
   return b;
+}
+
+/** The short bar: what suits this scene, then what you used lately, then the eraser. Tiles keep their places. */
+function syncQuick(): void {
+  const scene = SCENES[state.sceneIndex]?.tools ?? ['sand', 'water', 'fire', 'seed', 'explode'];
+  const ids = [...new Set([...scene, ...state.recent.slice().reverse()])].filter((id) => id !== 'eraser');
+  const keep = [...scene, ...ids.slice(scene.length).slice(scene.length - QUICK_SLOTS)].concat('eraser');
+  const quick = $('quick');
+  if (keep.join() === quick.dataset.tools) return;
+  quick.dataset.tools = keep.join();
+  quick.replaceChildren(...keep.map((id) => toolButton(TOOLS.find((t) => t.id === id) as ToolDef)));
+}
+
+/** On a phone one group shows at a time; a wide screen has room for all of them. */
+function showTab(name: string): void {
+  state.tab = name;
+  for (const b of $('tabs').children) b.setAttribute('aria-pressed', String(b.textContent === name));
+  for (const s of document.querySelectorAll<HTMLElement>('.group[data-group]')) s.classList.toggle('is-open', s.dataset.group === name);
 }
 
 function buildPalette(): void {
@@ -499,19 +603,38 @@ function buildPalette(): void {
   for (const group of new Set(TOOLS.map((t) => t.group))) {
     const section = document.createElement('section');
     section.className = 'group';
+    section.dataset.group = group;
     const wrap = document.createElement('div');
     wrap.className = 'tools';
     for (const tool of TOOLS) if (tool.group === group) wrap.append(toolButton(tool));
     section.append(el('h2', group, 'group-name'), wrap);
     rail.append(section);
+    const tab = el('button', group, 'tab');
+    tab.type = 'button';
+    tab.addEventListener('click', () => showTab(group));
+    $('tabs').append(tab);
   }
+  showTab(state.tab);
+}
+
+function buildBrushes(): void {
+  BRUSH_SIZES.forEach((size, i) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'dot';
+    b.setAttribute('aria-label', `Brush ${size}`);
+    b.style.setProperty('--dot', `${4 + i * 4}px`);
+    b.addEventListener('click', () => setBrush(i));
+    $('brush').append(b);
+  });
+  setBrush(state.sizeIndex);
 }
 
 function buildShortcuts(): void {
   const list = $('tool-shortcuts');
   for (const tool of TOOLS) {
     const dt = document.createElement('dt');
-    dt.append(el('kbd', tool.key));
+    if (tool.key) dt.append(el('kbd', tool.key));
     list.append(dt, el('dd', `${tool.name}: ${tool.hint}`));
   }
 }
@@ -527,8 +650,13 @@ function syncScenes(): void {
   }
 }
 
-/** Places the popover under the picker button, kept inside the viewport. */
-function placeSceneMenu(): void {
+/** Places an open popover under its button, kept inside the viewport. */
+function placeMenus(): void {
+  if (menu.matches(':popover-open')) {
+    const m = $('menu-open').getBoundingClientRect();
+    menu.style.left = `${clamp(m.right - menu.offsetWidth, 8, window.innerWidth - menu.offsetWidth - 8)}px`;
+    menu.style.top = `${m.bottom + 8}px`;
+  }
   if (!sceneMenu.matches(':popover-open')) return;
   const r = picker.getBoundingClientRect();
   sceneMenu.style.left = `${clamp(r.left, 8, window.innerWidth - sceneMenu.offsetWidth - 8)}px`;
@@ -554,7 +682,8 @@ function buildSceneOptions(): void {
     });
     sceneGrid.append(b);
   });
-  sceneMenu.addEventListener('toggle', placeSceneMenu);
+  sceneMenu.addEventListener('toggle', placeMenus);
+  menu.addEventListener('toggle', placeMenus);
   syncScenes();
 }
 
@@ -623,22 +752,19 @@ const on = (id: string, fn: () => void): void => $(id).addEventListener('click',
 
 on('play', togglePause);
 on('step', step);
+on('speed', cycleSpeed);
 on('wind', cycleWind);
 on('gravity', flipGravity);
 on('clear', clearCanvas);
-on('new-scene', () => newScene(nextSceneIndex()));
 on('undo', undo);
-on('save', () => void saveFile());
-on('load', () => fileInput.click());
-on('record', toggleRecording);
-on('help-open', () => help.showModal());
+on('zoom-reset', () => view.reset());
+const onMenu = (id: string, fn: () => void): void => on(id, () => { menu.hidePopover(); fn(); });
+onMenu('new-scene', () => newScene(nextSceneIndex()));
+onMenu('save', () => void saveFile());
+onMenu('load', () => fileInput.click());
+onMenu('record', toggleRecording);
+onMenu('help-open', () => help.showModal());
 on('help-close', () => help.close());
-on('brush-smaller', () => resizeBrush(-1));
-on('brush-larger', () => resizeBrush(1));
-
-for (const b of document.querySelectorAll<HTMLButtonElement>('[data-speed]')) {
-  b.addEventListener('click', () => setSpeed(Number(b.dataset.speed)));
-}
 
 fileInput.addEventListener('change', () => {
   const file = fileInput.files?.[0];
@@ -663,10 +789,11 @@ window.setInterval(autosave, AUTOSAVE_MS);
 if (!('MediaRecorder' in window)) recordBtn.hidden = true;
 
 // ─── Render loop ────────────────────────────────────────────────
-let hudAt = performance.now();
+const clock = new Clock();
 
-function nextSteps(): number {
-  const steps = state.paused ? (state.stepOnce ? 1 : 0) : state.speed;
+function nextSteps(now: number): number {
+  const due = clock.ticks(now, state.speed);
+  const steps = state.paused ? (state.stepOnce ? 1 : 0) : due;
   state.stepOnce = false;
   return steps;
 }
@@ -682,19 +809,21 @@ function frameLoop(now: number): void {
     state.frame = null;
   }
   if (!state.awaiting) {
-    send({ type: 'tick', steps: nextSteps() });
+    send({ type: 'tick', steps: nextSteps(now) });
     state.awaiting = true;
   }
   pour(now);
-  if (now - hudAt > 250) updateHud(now);
 }
 
 // ─── Boot ───────────────────────────────────────────────────────
 buildPalette();
+buildBrushes();
 buildShortcuts();
 buildSceneOptions();
-selectTool(state.tool);
-fitStage();
+view.fit();
 send({ type: 'init', width: GRID_W, height: GRID_H });
-if (!restoreAutosave()) startScene(nextSceneIndex());
+if (restoreAutosave()) {
+  selectTool(TOOLS.find((t) => t.id === SCENES[state.sceneIndex]?.tools[0]) ?? state.tool);
+  syncScenes();
+} else startScene(SCENES.findIndex((s) => s.name === FIRST_SCENE));
 requestAnimationFrame(frameLoop);

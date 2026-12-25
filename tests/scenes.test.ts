@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { SCENES, buildScenePlacement, randomSceneIndex, mulberry32 } from '../src/scenes';
 import { Sim } from '../src/sim';
-import { Element, ELEMENT_COUNT, GRID_W, GRID_H } from '../src/types';
+import { Element, ELEMENT_COUNT, GRID_W, GRID_H, TOOLS } from '../src/types';
 
 const W = GRID_W;
 const H = GRID_H;
@@ -56,6 +56,17 @@ describe('scene registry', () => {
       expect(s.description, s.name).not.toMatch(EMOJI);
       expect(s.description, s.name).toMatch(/\.$/);
       expect(s.description.slice(0, -1), s.name).not.toMatch(/[.!?]/);
+    }
+  });
+});
+
+describe('scene guidance', () => {
+  it('names five real tools and a spot on the grid', () => {
+    for (const s of SCENES) {
+      expect(new Set(s.tools).size, s.name).toBe(5);
+      for (const id of s.tools) expect(TOOLS.some((t) => t.id === id), `${s.name}: ${id}`).toBe(true);
+      expect(s.spot.x > 0 && s.spot.x < W && s.spot.y > 0 && s.spot.y < H, s.name).toBe(true);
+      expect(s.spot.text, s.name).not.toMatch(EMOJI);
     }
   });
 });
