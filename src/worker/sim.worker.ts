@@ -1,6 +1,6 @@
 // Thin adapter: maps WorkerInput messages onto the Sim engine and posts frames back.
 import { Sim } from '../sim';
-import { GRID_W, GRID_H, type WorkerInput, type FrameMessage, type StateMessage } from '../types';
+import { GRID_W, GRID_H, type WorkerInput, type FrameMessage, type PickedMessage, type StateMessage } from '../types';
 import { buildScenePlacement } from '../scenes';
 
 const ctx = self as unknown as {
@@ -60,6 +60,11 @@ ctx.onmessage = (e: MessageEvent<WorkerInput>) => {
       const data = sim.serialize();
       const msg: StateMessage = { type: 'state', data };
       ctx.postMessage(msg, [data]);
+      break;
+    }
+    case 'pick': {
+      const i = m.y * sim.w + m.x;
+      ctx.postMessage({ type: 'picked', element: sim.grid[i], life: sim.life[i] } satisfies PickedMessage);
       break;
     }
     case 'loadState':

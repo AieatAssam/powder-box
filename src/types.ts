@@ -83,14 +83,14 @@ export const KIND = Uint8Array.from(MATERIALS, m => m.kind);
 export const DENSITY = Uint8Array.from(MATERIALS, m => m.density);
 
 // ─── Tools (the UI palette is built from this table) ────────────
-export type ToolGroup = 'Powders' | 'Liquids and gases' | 'Solids' | 'Life' | 'Energy' | 'Sources and tools';
+export type ToolGroup = 'Powders' | 'Fluids' | 'Solids' | 'Life' | 'Energy' | 'Sources' | 'Tools';
 export type ToolAction = 'paint' | 'explode' | 'lightning';
 
 export interface ToolDef {
   id: string;
   name: string;
-  /** Keyboard shortcut (single lowercase char). */
-  key: string;
+  /** Keyboard shortcut (single lowercase char). Every letter and digit is taken, so newer tools have none. */
+  key?: string;
   group: ToolGroup;
   action: ToolAction;
   /** Element painted when action === 'paint' (EMPTY = eraser). */
@@ -101,29 +101,29 @@ export interface ToolDef {
   emit?: Element;
 }
 
-const t = (id: string, name: string, key: string, group: ToolGroup, element: Element, hint: string, action: ToolAction = 'paint'): ToolDef =>
+const t = (id: string, name: string, key: string | undefined, group: ToolGroup, element: Element, hint: string, action: ToolAction = 'paint'): ToolDef =>
   ({ id, name, key, group, action, element, hint });
 
 const src = (id: string, name: string, key: string, emit: Element, hint: string): ToolDef =>
-  ({ ...t(id, name, key, 'Sources and tools', Element.CLONE, hint), emit });
+  ({ ...t(id, name, key, 'Sources', Element.CLONE, hint), emit });
 
 export const TOOLS: ToolDef[] = [
   t('sand', 'Sand', '1', 'Powders', Element.SAND, 'Piles up. Fire fuses it into glass.'),
   t('snow', 'Snow', 'o', 'Powders', Element.SNOW, 'Drifts on the wind, melts near heat, slowly vanishes in the open.'),
   t('gunpowder', 'Gunpowder', 'p', 'Powders', Element.GUNPOWDER, 'Flashes at a spark and sometimes explodes.'),
   t('ash', 'Ash', 'a', 'Powders', Element.ASH, 'Left by fire. Seeds sprout in it without water and grow twice as tall.'),
-  t('water', 'Water', '2', 'Liquids and gases', Element.WATER, 'Flows, freezes, boils, feeds plants.'),
-  t('oil', 'Oil', '6', 'Liquids and gases', Element.OIL, 'Floats on water and burns fiercely.'),
-  t('lava', 'Lava', '8', 'Liquids and gases', Element.LAVA, 'Sets fire to anything that burns, boils water, cools into stone.'),
-  t('acid', 'Acid', '9', 'Liquids and gases', Element.ACID, 'Eats everything except glass and wall. Water dilutes it.'),
+  t('water', 'Water', '2', 'Fluids', Element.WATER, 'Flows, freezes, boils, feeds plants.'),
+  t('oil', 'Oil', '6', 'Fluids', Element.OIL, 'Floats on water and burns fiercely.'),
+  t('lava', 'Lava', '8', 'Fluids', Element.LAVA, 'Sets fire to anything that burns, boils water, cools into stone.'),
+  t('acid', 'Acid', '9', 'Fluids', Element.ACID, 'Eats everything except glass and wall. Water dilutes it.'),
   t('wall', 'Wall', '4', 'Solids', Element.WALL, 'Immovable. Only the heart of an explosion breaks it.'),
   t('wood', 'Wood', '5', 'Solids', Element.WOOD, 'Burns slowly down to ash. Water puts it out.'),
   t('stone', 'Stone', 'q', 'Solids', Element.STONE, 'Cooled lava. Slowly melts again where lava touches it.'),
   t('ice', 'Ice', 'i', 'Solids', Element.ICE, 'Freezes water it touches, melts near heat.'),
   t('glass', 'Glass', 'l', 'Solids', Element.GLASS, 'Holds acid and lava. Explosions shatter it.'),
   t('tnt', 'TNT', 'x', 'Solids', Element.TNT, 'A block that blows a big hole when fire reaches it. Sets off its neighbours.'),
-  t('gas', 'Gas', 'm', 'Liquids and gases', Element.GAS, 'Rises, collects under ceilings, goes up at one spark.'),
-  t('steam', 'Steam', 't', 'Liquids and gases', Element.STEAM, 'Rises, cools, rains back down.'),
+  t('gas', 'Gas', 'm', 'Fluids', Element.GAS, 'Rises, collects under ceilings, goes up at one spark.'),
+  t('steam', 'Steam', 't', 'Fluids', Element.STEAM, 'Rises, cools, rains back down.'),
   t('seed', 'Seed', 'd', 'Life', Element.SEED, 'Sprouts a vine when it lands near water or on ash.'),
   t('plant', 'Plant', '7', 'Life', Element.PLANT, 'Drinks the water it touches and grows taller. Burns fast.'),
   t('fish', 'Fish', 'h', 'Life', Element.FISH, 'Swims in water, eats seeds to breed, flops and dies on dry land.'),
@@ -136,9 +136,9 @@ export const TOOLS: ToolDef[] = [
   src('jet', 'Gas jet', 'y', Element.GAS, 'Leaks gas forever. Keep sparks away, or do not.'),
   src('torch', 'Torch', 'b', Element.FIRE, 'A flame that never goes out.'),
   src('cloud', 'Cloud', 's', Element.SNOW, 'Snows forever.'),
-  t('clone', 'Clone', 'k', 'Sources and tools', Element.CLONE, 'A source for anything: pours the first material that touches it.'),
-  t('void', 'Void', 'v', 'Sources and tools', Element.VOID, 'A drain: swallows whatever touches it.'),
-  t('eraser', 'Eraser', '0', 'Sources and tools', Element.EMPTY, 'Remove anything.'),
+  t('clone', 'Clone', 'k', 'Tools', Element.CLONE, 'A source for anything: pours the first material that touches it.'),
+  t('void', 'Void', 'v', 'Tools', Element.VOID, 'A drain: swallows whatever touches it.'),
+  t('eraser', 'Eraser', '0', 'Tools', Element.EMPTY, 'Remove anything.'),
 ];
 
 export const BRUSH_SIZES = [1, 2, 3, 5, 8, 14] as const;
@@ -175,6 +175,8 @@ export type WorkerInput =
   | { type: 'generateScene'; sceneIndex: number; seed: number; genToken: number }
   /** Replies with a `state` message containing a full save buffer (header included). */
   | { type: 'saveState' }
+  /** Replies with a `picked` message naming what is at (x, y). */
+  | { type: 'pick'; x: number; y: number }
   /** `data` is a full save buffer (header included). Invalid buffers are ignored. */
   | { type: 'loadState'; data: ArrayBuffer };
 
@@ -195,4 +197,11 @@ export interface StateMessage {
   data: ArrayBuffer;
 }
 
-export type WorkerOutput = FrameMessage | StateMessage;
+export interface PickedMessage {
+  type: 'picked';
+  element: Element;
+  /** The cell's state byte: for a Clone cell, the element it pours. */
+  life: number;
+}
+
+export type WorkerOutput = FrameMessage | StateMessage | PickedMessage;
