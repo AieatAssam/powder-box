@@ -41,9 +41,11 @@ it.skipIf(!dir)('renders scene screenshots', () => {
   const sheet = new Uint8Array(W * cols * H * rows * 4).fill(255);
   SCENES.forEach((scene, n) => {
     const sim = new Sim(W, H);
+    sim.setSky(scene.sky);
     sim.loadCells(buildScenePlacement(n, seed));
-    for (let t = 0; t < ticks; t++) sim.step();
+    sim.bury();
     const px = new Uint8ClampedArray(W * H * 4);
+    for (let t = 0; t < ticks; t++) { sim.step(); if (t > ticks - 12) sim.render(px); } // the light takes a few frames to settle
     sim.render(px);
     const slug = scene.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
     writeFileSync(`${dir}/${slug}.png`, png(scale(px, k), W * k, H * k));

@@ -10,6 +10,7 @@
  *  - WOOD: life 0 (static wood). Life > 0 means burning.
  *  - VOID: life 0.
  */
+import type { SkyName } from './sky';
 import { Element, GRID_W, GRID_H } from './types';
 
 type Cell = [number, number, number, number]; // x, y, elem, life
@@ -404,13 +405,13 @@ const fireworksNight = scene((c) => {
   c.rect(0, 178, W, 22, Element.STONE);
   for (let x = 3, cups = 0; x < W - 20;) {
     const w = ri(c, 20, 40), h = ri(c, 30, 100), top = 178 - h;
-    c.rect(x, top, w, h, Element.WALL);
+    c.rect(x, top, w, h, Element.STONE); // stone, so a blast at street level brings the block down
     for (let yy = top + 4; yy < 172; yy += 6)
       for (let xx = x + 3; xx < x + w - 3; xx += 5) if (c.rng() < 0.6) c.rect(xx, yy, 2, 3, Element.GLASS);
     if (cups < 8 && c.rng() < 0.8) {
       // A cup of fireworks, a wooden wick of random length, an eternal flame at its far end.
       const mx = x + 6, len = ri(c, 2, w - 16);
-      c.rect(mx - 4, top - 6, 9, 6, Element.WALL);
+      c.rect(mx - 4, top - 6, 9, 6, Element.METAL);
       c.rect(mx - 3, top - 6, 7, 5, Element.FIREWORK);
       c.rect(mx + 4, top - 2, len + 1, 1, Element.WOOD);
       // Every other wick is already lit. The rest wait for a stray spark from a neighbour's burst, or for you.
@@ -419,7 +420,7 @@ const fireworksNight = scene((c) => {
     } else if (w > 22) {
       // Rooftops without a launcher get a water tank, a garden or a smoking chimney.
       const r = c.rng();
-      if (r < 0.35) jar(c, x + 4, top - 1, 13, 9, Element.WATER, 6, Element.WALL);
+      if (r < 0.35) jar(c, x + 4, top - 1, 13, 9, Element.WATER, 6, Element.METAL);
       else if (r < 0.7) c.rect(x + 2, top - 2, w - 4, 2, Element.PLANT);
       else { c.rect(x + w - 7, top - 5, 3, 5, Element.STONE); c.set(x + w - 6, top - 6, Element.CLONE, Element.SMOKE); }
     }
@@ -624,19 +625,19 @@ const oilRig = scene((c) => {
   for (let y = 166; y < 194; y++)
     for (let x = 95; x < 245; x++)
       if (((x - 170) / 72) ** 2 + ((y - 180) / 13) ** 2 < 1) c.set(x, y, y < 173 ? Element.GAS : Element.OIL);
-  for (const x of [118, 200]) c.rect(x, 92, 4, bed[x] - 88, Element.WALL);
-  c.line(120, 106, 202, 150, Element.WALL, 1);
-  c.line(202, 106, 120, 150, Element.WALL, 1);
-  c.rect(106, 88, 110, 4, Element.WALL);
-  c.rect(159, 28, 2, 133, Element.WALL); // drill string, stopping just short of the gas cap
+  for (const x of [118, 200]) c.rect(x, 92, 4, bed[x] - 88, Element.METAL);
+  c.line(120, 106, 202, 150, Element.METAL, 1);
+  c.line(202, 106, 120, 150, Element.METAL, 1);
+  c.rect(106, 88, 110, 4, Element.METAL);
+  c.rect(159, 28, 2, 133, Element.METAL); // drill string, stopping just short of the gas cap
   c.line(146, 87, 157, 28, Element.WOOD, 2);
   c.line(174, 87, 163, 28, Element.WOOD, 2);
   for (let y = 78; y > 34; y -= 14) c.line(160 - (y - 28) / 4.5, y, 160 + (y - 28) / 4.5, y, Element.WOOD, 1);
-  c.rect(110, 70, 24, 18, Element.WALL);
+  c.rect(110, 70, 24, 18, Element.METAL);
   for (let x = 113; x < 131; x += 6) c.rect(x, 74, 3, 4, Element.GLASS);
-  jar(c, 182, 87, 28, 16, Element.OIL, 11, Element.WALL);
+  jar(c, 182, 87, 28, 16, Element.OIL, 11, Element.METAL);
   // Flare stack: a gas source with an eternal flame beside it.
-  c.line(214, 88, 258, 58, Element.WALL, 2);
+  c.line(214, 88, 258, 58, Element.METAL, 2);
   c.set(260, 56, Element.CLONE, Element.GAS);
   c.set(262, 57, Element.CLONE, Element.FIRE);
   c.rect(ri(c, 10, 60), 105, ri(c, 20, 40), 1, Element.OIL);
@@ -666,22 +667,24 @@ export interface SceneInfo {
   tools: string[];
   /** Where to point a newcomer: grid position and a two or three word instruction. */
   spot: { x: number; y: number; text: string };
+  /** The backdrop. */
+  sky: SkyName;
   generate: SceneBuilder;
 }
 
 export const SCENES: SceneInfo[] = [
-  { name: 'Volcano', description: 'The crater never stops welling up, a lava tube waits under one flank, and the cabins below are in the way.', tools: ['water', 'ice', 'wall', 'tnt', 'seed'], spot: { x: 160, y: 50, text: 'Cool the lava' }, generate: volcano },
-  { name: 'Waterfall Canyon', description: 'A spring-fed lake spills over the cliff, and something is sealed inside the rock behind the falls.', tools: ['explode', 'wall', 'seed', 'lava', 'fish'], spot: { x: 108, y: 112, text: 'Blast the cliff' }, generate: waterfall },
-  { name: 'Frozen Lake', description: 'Fish circle under thick ice while snow falls and something hot stirs below the lake bed.', tools: ['fire', 'explode', 'lava', 'seed', 'lightning'], spot: { x: 160, y: 122, text: 'Melt the ice' }, generate: frozenLake },
-  { name: 'Hourglass', description: 'Three glass timers are running under a shelf of jars; crack one open or flip gravity.', tools: ['explode', 'acid', 'water', 'fire', 'seed'], spot: { x: 160, y: 95, text: 'Crack the glass' }, generate: hourglassScene },
-  { name: 'Powder Keg', description: 'Carry a flame from the torch to the fuse, then stand well back from the TNT.', tools: ['fire', 'gunpowder', 'tnt', 'water', 'wall'], spot: { x: 76, y: 163, text: 'Light the fuse' }, generate: powderKeg },
-  { name: 'Fireworks Night', description: 'Half the rooftop wicks are already burning, the rest are yours to light, and a gas main runs under the street.', tools: ['fire', 'firework', 'lightning', 'tnt', 'water'], spot: { x: 160, y: 100, text: 'Light the rooftops' }, generate: fireworksNight },
-  { name: 'Hanging Gardens', description: 'Water steps down the terraces past fish and vines, under a temple whose fire never goes out.', tools: ['seed', 'water', 'fire', 'lightning', 'fish'], spot: { x: 200, y: 80, text: 'Plant the terraces' }, generate: hangingGardens },
-  { name: 'Gas Mine', description: 'Gas has pooled under the gallery roofs, the timbers are dry, and someone left TNT at the bottom.', tools: ['fire', 'explode', 'water', 'gas', 'lightning'], spot: { x: 170, y: 66, text: 'Light the gas' }, generate: gasMine },
-  { name: "Alchemist's Lab", description: 'Every flask holds something different, so break the glass and mix them, cabinet of TNT included.', tools: ['explode', 'acid', 'lava', 'water', 'fire'], spot: { x: 160, y: 60, text: 'Break the flasks' }, generate: alchemistLab },
-  { name: 'Desert Oasis', description: 'Palms drink at the pool, the pyramid hides a trap over its treasure, and the sun will crack.', tools: ['explode', 'lightning', 'acid', 'seed', 'water'], spot: { x: 262, y: 120, text: 'Crack the pyramid' }, generate: desertOasis },
-  { name: 'Crystal Cave', description: 'A dripping cavern of ice and glass lit by a lava pool, with an old camp by the ladder.', tools: ['explode', 'seed', 'lava', 'water', 'lightning'], spot: { x: 160, y: 60, text: 'Shatter the crystals' }, generate: crystalCave },
-  { name: 'Oil Rig', description: 'The drill has stopped just short of the reservoir, so finish the job and mind the flare.', tools: ['explode', 'fire', 'oil', 'lightning', 'wall'], spot: { x: 160, y: 162, text: 'Finish the well' }, generate: oilRig },
+  { name: 'Volcano', description: 'The crater never stops welling up, a lava tube waits under one flank, and the cabins below are in the way.', tools: ['water', 'ice', 'wall', 'tnt', 'seed'], spot: { x: 160, y: 50, text: 'Cool the lava' }, sky: 'dusk', generate: volcano },
+  { name: 'Waterfall Canyon', description: 'A spring-fed lake spills over the cliff, and something is sealed inside the rock behind the falls.', tools: ['explode', 'wall', 'seed', 'lava', 'fish'], spot: { x: 108, y: 112, text: 'Blast the cliff' }, sky: 'forest', generate: waterfall },
+  { name: 'Frozen Lake', description: 'Fish circle under thick ice while snow falls and something hot stirs below the lake bed.', tools: ['fire', 'explode', 'lava', 'seed', 'lightning'], spot: { x: 160, y: 122, text: 'Melt the ice' }, sky: 'frost', generate: frozenLake },
+  { name: 'Hourglass', description: 'Three glass timers are running under a shelf of jars; crack one open or flip gravity.', tools: ['explode', 'acid', 'water', 'fire', 'seed'], spot: { x: 160, y: 95, text: 'Crack the glass' }, sky: 'desert', generate: hourglassScene },
+  { name: 'Powder Keg', description: 'Carry a flame from the torch to the fuse, then stand well back from the TNT.', tools: ['fire', 'gunpowder', 'tnt', 'water', 'wall'], spot: { x: 76, y: 163, text: 'Light the fuse' }, sky: 'dusk', generate: powderKeg },
+  { name: 'Fireworks Night', description: 'Half the rooftop wicks are already burning, the rest are yours to light, and a gas main runs under the street.', tools: ['fire', 'firework', 'lightning', 'tnt', 'water'], spot: { x: 160, y: 100, text: 'Light the rooftops' }, sky: 'night', generate: fireworksNight },
+  { name: 'Hanging Gardens', description: 'Water steps down the terraces past fish and vines, under a temple whose fire never goes out.', tools: ['seed', 'water', 'fire', 'lightning', 'fish'], spot: { x: 200, y: 80, text: 'Plant the terraces' }, sky: 'dawn', generate: hangingGardens },
+  { name: 'Gas Mine', description: 'Gas has pooled under the gallery roofs, the timbers are dry, and someone left TNT at the bottom.', tools: ['fire', 'explode', 'water', 'gas', 'lightning'], spot: { x: 170, y: 66, text: 'Light the gas' }, sky: 'dawn', generate: gasMine },
+  { name: "Alchemist's Lab", description: 'Every flask holds something different, so break the glass and mix them, cabinet of TNT included.', tools: ['explode', 'acid', 'lava', 'water', 'fire'], spot: { x: 160, y: 60, text: 'Break the flasks' }, sky: 'room', generate: alchemistLab },
+  { name: 'Desert Oasis', description: 'Palms drink at the pool, the pyramid hides a trap over its treasure, and the sun will crack.', tools: ['explode', 'lightning', 'acid', 'seed', 'water'], spot: { x: 262, y: 120, text: 'Crack the pyramid' }, sky: 'desert', generate: desertOasis },
+  { name: 'Crystal Cave', description: 'A dripping cavern of ice and glass lit by a lava pool, with an old camp by the ladder.', tools: ['explode', 'seed', 'lava', 'water', 'lightning'], spot: { x: 160, y: 60, text: 'Shatter the crystals' }, sky: 'cave', generate: crystalCave },
+  { name: 'Oil Rig', description: 'The drill has stopped just short of the reservoir, so finish the job and mind the flare.', tools: ['explode', 'fire', 'oil', 'lightning', 'wall'], spot: { x: 160, y: 162, text: 'Finish the well' }, sky: 'sea', generate: oilRig },
 ];
 
 /**
