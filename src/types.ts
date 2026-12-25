@@ -1,3 +1,4 @@
+import type { GameStatus } from './game';
 import type { SkyName } from './sky';
 
 // Shared contract between the simulation engine (src/sim.ts), the worker,
@@ -206,9 +207,12 @@ export type WorkerInput =
   /** Advance `steps` simulation ticks (0 = just re-render, used while paused) and reply with a frame. */
   | { type: 'tick'; steps: number }
   /** Paint a brush stroke from (x0,y0) to (x1,y1), interpolated so fast drags leave no gaps. */
-  | { type: 'paint'; x0: number; y0: number; x1: number; y1: number; element: Element; radius: number; emit?: Element }
+  | { type: 'paint'; tool: string; x0: number; y0: number; x1: number; y1: number; element: Element; radius: number; emit?: Element }
   | { type: 'explode'; x: number; y: number; radius: number }
   | { type: 'lightning'; x: number; y: number }
+  | { type: 'level'; id: string; seed: number; mirror: boolean; run: number }
+  /** Leave whatever game is running; the world stays until something else is loaded. */
+  | { type: 'endGame' }
   | { type: 'clear' }
   | { type: 'wind'; direction: Wind }
   | { type: 'gravity'; direction: Gravity }
@@ -233,6 +237,10 @@ export interface FrameMessage {
   effects: Effects;
   /** Reactions (R ids) that happened since the last frame. */
   seen: number[];
+  /** The puzzle in progress, if there is one. */
+  game?: GameStatus;
+  /** Which attempt `game` belongs to, as given in `level`. */
+  run?: number;
   /** Set only on the frame produced by `generateScene`. */
   sceneGenToken?: number;
 }

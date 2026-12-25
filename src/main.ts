@@ -4,6 +4,7 @@ import {
 } from './types';
 import { SCENES } from './scenes';
 import { Clock } from './clock';
+import { Play } from './play';
 import { Shake } from './shake';
 import { Sound } from './sound';
 import { View, clamp, type Cell } from './view';
@@ -102,7 +103,8 @@ function onWorker(msg: WorkerOutput): void {
   }
   state.awaiting = false;
   state.frame = msg;
-  sound.play(msg.effects, !state.paused);
+  if (msg.game && msg.run !== undefined) play.frame(msg.game, msg.run);
+  sound.play(msg.effects, !state.paused && !play.waiting);
   if (msg.effects.boom) shake.kick(msg.effects.boom);
   if (msg.sceneGenToken !== undefined && msg.sceneGenToken === state.genToken) {
     state.sceneBusy = false;
@@ -117,6 +119,7 @@ const undoStack: ArrayBuffer[] = [];
 
 /** Snapshot the grid before a destructive action. The worker answers in order, so the snapshot precedes it. */
 function pushUndo(): void {
+  if (play.level) return;
   void requestState().then((buf) => {
     undoStack.push(buf);
     if (undoStack.length > UNDO_LIMIT) undoStack.shift();
@@ -125,6 +128,7 @@ function pushUndo(): void {
 }
 
 function undo(): void {
+  if (play.level) return;
   const buf = undoStack.pop();
   if (!buf) return;
   send({ type: 'loadState', data: buf });
@@ -140,7 +144,7 @@ const view = new View($('stage-wrap'), stage, canvas, () => {
 
 function paintBetween(from: Cell, to: Cell, tool: ToolDef): void {
   send({
-    type: 'paint', x0: from.x, y0: from.y, x1: to.x, y1: to.y,
+    type: 'paint', tool: tool.id, x0: from.x, y0: from.y, x1: to.x, y1: to.y,
     element: tool.element, radius: BRUSH_SIZES[state.sizeIndex] - 1, emit: tool.emit,
   });
 }
@@ -175,6 +179,7 @@ function placeRing(c: Cell): void {
 }
 
 function beginStroke(id: number, c: Cell, tool: ToolDef): void {
+  if (play.level && !play.live) return;
   const now = performance.now();
   coach.hidden = true;
   sound.unlock();
@@ -218,10 +223,10 @@ canvas.addEventListener('pointerdown', (e) => {
       return;
     }
   } else if (e.button === 1) {
-    send({ type: 'pick', x: c.x, y: c.y });
+    if (!play.level) send({ type: 'pick', x: c.x, y: c.y });
     return;
   } else {
-    beginStroke(e.pointerId, c, e.button === 2 ? eraser : state.tool);
+    beginStroke(e.pointerId, c, e.button === 2 && !play.level ? eraser : state.tool);
   }
   ring.hidden = false;
   placeRing(c);
@@ -301,6 +306,7 @@ function setHint(title: string, body: string, key?: string): void {
 const hintTool = (tool: ToolDef): void => setHint(tool.name, tool.hint, tool.key);
 
 function selectTool(tool: ToolDef): void {
+  if (play.level && !play.level.tools.includes(tool.id)) return;
   state.tool = tool;
   if (!state.recent.includes(tool.id)) state.recent = [tool.id, ...state.recent].slice(0, QUICK_SLOTS);
   hintTool(tool);
@@ -331,18 +337,21 @@ function cycleSpeed(): void {
 }
 
 function cycleWind(): void {
+  if (play.level) return;
   state.windIndex = (state.windIndex + 1) % WIND.length;
   send({ type: 'wind', direction: WIND[state.windIndex][0] });
   syncControls();
 }
 
 function flipGravity(): void {
+  if (play.level && !(play.level.gravity && play.live)) return;
   state.gravity = state.gravity === 1 ? -1 : 1;
   send({ type: 'gravity', direction: state.gravity });
   syncControls();
 }
 
 function clearCanvas(): void {
+  if (play.level) return;
   pushUndo();
   send({ type: 'clear' });
 }
@@ -398,7 +407,7 @@ function startScene(index: number): void {
 }
 
 function newScene(index: number): void {
-  if (state.sceneBusy) return;
+  if (state.sceneBusy || play.level) return;
   pushUndo();
   startScene(index);
 }
@@ -421,6 +430,7 @@ function download(blob: Blob, name: string): void {
 const stamp = (): string => new Date().toISOString().replace(/[:.]/g, '-');
 
 async function saveFile(): Promise<void> {
+  if (play.level) return;
   const buf = await requestState();
   download(new Blob([buf]), `powderbox-${stamp()}.pbox`);
 }
@@ -434,6 +444,7 @@ function isSave(buf: ArrayBuffer): boolean {
 }
 
 async function loadFile(file: File): Promise<void> {
+  if (play.level) { toast('Go back to the sandbox to load a file.'); return; }
   const buf = await file.arrayBuffer();
   if (!isSave(buf)) {
     toast('That file is not a PowderBox save.');
@@ -460,6 +471,9 @@ function fromBase64(text: string): ArrayBuffer {
 }
 
 function autosave(): void {
+  if (!play.level) autosaveNow(); // the sandbox was saved on the way in
+}
+function autosaveNow(): void {
   void requestState().then((buf) => {
     try {
       localStorage.setItem(AUTOSAVE_KEY, toBase64(buf));
@@ -592,8 +606,13 @@ function toolButton(tool: ToolDef): HTMLButtonElement {
 /** The short bar: what suits this scene, then what you used lately, then the eraser. Tiles keep their places. */
 function syncQuick(): void {
   const scene = SCENES[state.sceneIndex]?.tools ?? ['sand', 'water', 'fire', 'seed', 'explode'];
+  if (play.level) return fillQuick(play.level.tools);
   const ids = [...new Set([...scene, ...state.recent.slice().reverse()])].filter((id) => id !== 'eraser');
   const keep = [...scene, ...ids.slice(scene.length).slice(scene.length - QUICK_SLOTS)].concat('eraser');
+  fillQuick(keep);
+}
+
+function fillQuick(keep: string[]): void {
   const quick = $('quick');
   if (keep.join() === quick.dataset.tools) return;
   quick.dataset.tools = keep.join();
@@ -699,7 +718,7 @@ function buildSceneOptions(): void {
 // ─── Keyboard ───────────────────────────────────────────────────
 /** True while the user is typing or a dialog owns the keyboard, so shortcuts must stay quiet. */
 function isTyping(target: EventTarget | null): boolean {
-  if (help.open) return true;
+  if (help.open || play.choosing) return true;
   return target instanceof HTMLElement && target.closest('input, select, textarea, [contenteditable="true"]') !== null;
 }
 
@@ -710,7 +729,7 @@ const COMMANDS: Record<string, () => void> = {
   g: flipGravity,
   c: clearCanvas,
   n: () => newScene(nextSceneIndex()),
-  r: toggleRecording,
+  r: () => (play.level ? play.retry() : toggleRecording()),
   '?': () => help.showModal(),
   '[': () => resizeBrush(-1),
   '-': () => resizeBrush(-1),
@@ -766,6 +785,7 @@ on('wind', cycleWind);
 on('gravity', flipGravity);
 on('clear', clearCanvas);
 on('undo', undo);
+on('retry', () => play.retry());
 on('sound', () => { sound.toggle(); syncControls(); });
 on('zoom-reset', () => view.reset());
 const onMenu = (id: string, fn: () => void): void => on(id, () => { menu.hidePopover(); fn(); });
@@ -798,12 +818,56 @@ window.setInterval(autosave, AUTOSAVE_MS);
 
 if (!('MediaRecorder' in window)) recordBtn.hidden = true;
 
+// ─── Games ──────────────────────────────────────────────────────
+/** The sandbox as it was when the player went off to play. */
+let home: { world: Promise<ArrayBuffer>; gravity: Gravity; tool: ToolDef; size: number; paused: boolean } | null = null;
+
+const play: Play = new Play({
+  send, sound, toast,
+  enter(level, fresh) {
+    if (!home) {
+      autosaveNow();
+      home = { world: requestState(), gravity: state.gravity, tool: state.tool, size: state.sizeIndex, paused: state.paused };
+    }
+    state.hold = null;
+    state.gravity = 1;
+    state.paused = false;
+    coach.hidden = true;
+    view.reset();
+    $('quick-title').textContent = 'Your tools';
+    $('gravity').hidden = !level.gravity;
+    if (fresh) setBrush(level.brush);
+    selectTool(TOOLS.find((t) => t.id === level.tools[0]) as ToolDef);
+    setHint(level.name, level.brief);
+    syncControls();
+  },
+  leave() {
+    const h = home;
+    home = null;
+    if (!h) return;
+    state.gravity = h.gravity;
+    state.paused = h.paused;
+    $('quick-title').textContent = 'Good here';
+    $('gravity').hidden = false;
+    setBrush(h.size);
+    selectTool(h.tool);
+    syncControls();
+    send({ type: 'endGame' });
+    void h.world.then((data) => {
+      send({ type: 'loadState', data });
+      send({ type: 'sky', name: SCENES[state.sceneIndex]?.sky ?? 'night' });
+      send({ type: 'gravity', direction: state.gravity });
+      send({ type: 'wind', direction: WIND[state.windIndex][0] });
+    });
+  },
+});
+
 // ─── Render loop ────────────────────────────────────────────────
 const clock = new Clock();
 
 function nextSteps(now: number): number {
   const due = clock.ticks(now, state.speed);
-  const steps = state.paused ? (state.stepOnce ? 1 : 0) : due;
+  const steps = play.waiting ? 0 : state.paused ? (state.stepOnce ? 1 : 0) : due;
   state.stepOnce = false;
   return steps;
 }

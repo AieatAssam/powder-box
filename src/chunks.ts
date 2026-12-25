@@ -89,7 +89,7 @@ export class Chunks {
       p.v = Math.min(3, p.v + 0.12);
       let moved = 0;
       for (const steps = Math.max(1, Math.floor(p.v)); moved < steps; moved++) {
-        let blocked = false, wet = 0, under = 0;
+        let blocked = false, wet = 0, under = 0, riders = false;
         for (const j of p.cells) {
           const y = ((j / w) | 0) + gravity;
           if (y < 0 || y >= h) { blocked = true; break; }
@@ -97,10 +97,17 @@ export class Chunks {
           if (this.mark[b] === id) continue;
           under++;
           const k = KIND[grid[b]];
+          if (k === K_POWDER) {
+            // Rubble lying on a ledge of this same piece rides along; otherwise the two would hold each other up.
+            let q = b;
+            while (q >= 0 && q < grid.length && KIND[grid[q]] === K_POWDER && this.mark[q] !== id) q += gravity * w;
+            if (this.mark[q] === id) { for (let r = b; r !== q; r += gravity * w) { this.mark[r] = id; p.cells.push(r); } riders = true; continue; }
+          }
           if (k === K_SOLID || k === K_POWDER) { blocked = true; break; }
           if (k === K_LIQUID) wet++;
         }
         if (blocked || (p.light && wet * 3 > under)) break; // wood and ice float
+        if (riders) p.cells.sort((a, b) => (b - a) * gravity);
         for (let q = 0; q < p.cells.length; q++) {
           const j = p.cells[q], b = j + gravity * w;
           swap(j, b);

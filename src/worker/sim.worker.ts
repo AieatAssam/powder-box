@@ -1,6 +1,9 @@
 // Thin adapter: maps WorkerInput messages onto the Sim engine and posts frames back.
 import { Sim } from '../sim';
 import { GRID_W, GRID_H, type WorkerInput, type FrameMessage, type PickedMessage, type StateMessage } from '../types';
+import { Game } from '../game';
+import { LEVELS } from '../levels';
+import { mirrored } from '../progress';
 import { SCENES, buildScenePlacement } from '../scenes';
 
 const ctx = self as unknown as {
@@ -9,10 +12,22 @@ const ctx = self as unknown as {
 };
 
 let sim = new Sim(GRID_W, GRID_H);
+let game: Game | null = null;
+let run = 0;
+
+function endGame(): void {
+  game?.end();
+  game = null;
+}
 
 function frame(extra: Partial<FrameMessage> = {}): void {
   const pixels = new Uint8ClampedArray(sim.w * sim.h * 4);
   const particles = sim.render(pixels);
+  if (game) {
+    game.draw(new Uint32Array(pixels.buffer));
+    extra.game = game.status();
+    extra.run = run;
+  }
   const msg: FrameMessage = { type: 'frame', pixels, particles, effects: sim.takeEffects(), seen: sim.takeSeen(), ...extra };
   ctx.postMessage(msg, [pixels.buffer as ArrayBuffer]);
 }
@@ -25,29 +40,46 @@ ctx.onmessage = (e: MessageEvent<WorkerInput>) => {
       break;
     case 'tick': {
       const steps = Math.min(8, Math.max(0, m.steps | 0));
-      for (let k = 0; k < steps; k++) sim.step();
+      for (let k = 0; k < steps; k++) { sim.step(); game?.tick(); }
       frame();
       break;
     }
+    case 'level': {
+      endGame();
+      const level = LEVELS.find((l) => l.id === m.id);
+      run = m.run;
+      if (level) game = new Game(sim, m.mirror ? mirrored(level, sim.w) : level, m.seed);
+      break;
+    }
+    case 'endGame':
+      endGame();
+      break;
     case 'paint':
+      if (game && !game.allows(m.tool)) break;
       sim.paint(m.x0, m.y0, m.x1, m.y1, m.element, m.radius, m.emit);
       break;
     case 'explode':
+      if (game && !game.spend('explode', m.x, m.y, m.radius)) break;
       sim.explode(m.x, m.y, m.radius);
       break;
     case 'lightning':
+      if (game && !game.spend('lightning', m.x, m.y)) break;
       sim.lightning(m.x, m.y);
       break;
     case 'clear':
+      if (game) break;
       sim.clear();
       break;
     case 'wind':
+      if (game) break;
       sim.wind = m.direction;
       break;
     case 'gravity':
+      if (game && !game.level.gravity) break;
       sim.gravity = m.direction;
       break;
     case 'generateScene':
+      endGame();
       sim.clear();
       try {
         sim.setSky(SCENES[m.sceneIndex].sky);
@@ -74,6 +106,7 @@ ctx.onmessage = (e: MessageEvent<WorkerInput>) => {
       break;
     }
     case 'loadState':
+      endGame();
       sim.deserialize(m.data); // invalid buffers are ignored by design
       break;
   }
