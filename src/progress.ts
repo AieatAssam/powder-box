@@ -28,6 +28,15 @@ export function isOpen(index: number, got = stars()): boolean {
   return index < solved + AHEAD || Boolean(got[LEVELS[index].id]);
 }
 
+// ─── Last Village ───────────────────────────────────────────────
+const VILLAGE = 'powderbox.village';
+export const bestVillage = (): number => read(VILLAGE, { best: 0 }).best;
+export function finishVillage(survived: number): boolean {
+  if (survived <= bestVillage()) return false;
+  write(VILLAGE, { best: survived });
+  return true;
+}
+
 // ─── Daily ──────────────────────────────────────────────────────
 const DAILY = 'powderbox.daily';
 export interface Daily { last: string; streak: number; best: number; ink: number; stars: number }

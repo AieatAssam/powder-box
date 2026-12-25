@@ -1,4 +1,5 @@
 import type { GameStatus } from './game';
+import type { VillageStatus } from './survival';
 import type { SkyName } from './sky';
 
 // Shared contract between the simulation engine (src/sim.ts), the worker,
@@ -213,6 +214,9 @@ export type WorkerInput =
   | { type: 'level'; id: string; seed: number; mirror: boolean; run: number }
   /** Leave whatever game is running; the world stays until something else is loaded. */
   | { type: 'endGame' }
+  | { type: 'survive'; seed: number; run: number }
+  /** In the village: 'go' starts the storm, anything else takes the gift with that id. */
+  | { type: 'choose'; id: string }
   | { type: 'clear' }
   | { type: 'wind'; direction: Wind }
   | { type: 'gravity'; direction: Gravity }
@@ -239,7 +243,8 @@ export interface FrameMessage {
   seen: number[];
   /** The puzzle in progress, if there is one. */
   game?: GameStatus;
-  /** Which attempt `game` belongs to, as given in `level`. */
+  village?: VillageStatus;
+  /** Which attempt `game` or `village` belongs to, as given when it started. */
   run?: number;
   /** Set only on the frame produced by `generateScene`. */
   sceneGenToken?: number;

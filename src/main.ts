@@ -3,6 +3,7 @@ import {
   type FrameMessage, type Gravity, type ToolDef, type Wind, type WorkerInput, type WorkerOutput,
 } from './types';
 import { SCENES } from './scenes';
+import { Book, ENTRIES } from './book';
 import { Clock } from './clock';
 import { Play } from './play';
 import { Shake } from './shake';
@@ -18,6 +19,8 @@ const SPEEDS = [1, 2, 4];
 const POUR_MS = 15;
 const QUICK_SLOTS = 7;
 const AUTOSAVE_MS = 10_000;
+/** A reaction this soon after a press is the player's own doing. */
+const CREDIT_MS = 8000;
 const RECORD_MS = 30_000;
 const RECORD_TYPES = ['video/mp4', 'video/webm;codecs=vp9', 'video/webm'];
 const WIND: [Wind, string][] = [[0, 'No wind'], [1, 'Wind right'], [-1, 'Wind left'], [2, 'Gusts']];
@@ -104,7 +107,10 @@ function onWorker(msg: WorkerOutput): void {
   state.awaiting = false;
   state.frame = msg;
   if (msg.game && msg.run !== undefined) play.frame(msg.game, msg.run);
+  if (msg.village && msg.run !== undefined) play.frameVillage(msg.village, msg.run);
   sound.play(msg.effects, !state.paused && !play.waiting);
+  // Only what the player set off counts: a volcano left alone fills no pages.
+  if (performance.now() - lastPress < CREDIT_MS) for (const n of book.see(msg.seen)) announce(n);
   if (msg.effects.boom) shake.kick(msg.effects.boom);
   if (msg.sceneGenToken !== undefined && msg.sceneGenToken === state.genToken) {
     state.sceneBusy = false;
@@ -162,7 +168,7 @@ function pour(now: number): void {
   const hold = state.hold;
   if (!hold) return;
   if (hold.tool.action === 'paint' && now - hold.lastPour >= POUR_MS) {
-    hold.lastPour = now;
+    hold.lastPour = lastPress = now;
     paintBetween(hold.cell, hold.cell, hold.tool);
   } else if (hold.tool.action === 'lightning' && now - hold.lastStrike > 160) {
     hold.lastStrike = now;
@@ -181,6 +187,7 @@ function placeRing(c: Cell): void {
 function beginStroke(id: number, c: Cell, tool: ToolDef): void {
   if (play.level && !play.live) return;
   const now = performance.now();
+  lastPress = now;
   coach.hidden = true;
   sound.unlock();
   pushUndo();
@@ -566,6 +573,39 @@ function toast(text: string): void {
   toastTimer = window.setTimeout(() => { node.hidden = true; }, 3200);
 }
 
+// ─── Discoveries ────────────────────────────────────────────────
+const book = new Book();
+let lastPress = -1e9;
+const news: number[] = [];
+let newsTimer = 0;
+
+/** One discovery at a time, each long enough to read. */
+function announce(n: number): void {
+  news.push(n);
+  if (!newsTimer) nextNews();
+}
+function nextNews(): void {
+  const n = news.shift();
+  const node = $('found');
+  node.hidden = n === undefined;
+  newsTimer = n === undefined ? 0 : window.setTimeout(nextNews, news.length ? 1600 : 3000);
+  if (n === undefined) return;
+  node.replaceChildren(el('strong', ENTRIES[n][0]), el('span', ENTRIES[n][2]), el('small', `${book.found.size} of ${ENTRIES.length}`));
+  sound.tick();
+}
+
+const bookDialog = $<HTMLDialogElement>('book');
+function openBook(): void {
+  $('book-note').textContent = `${book.found.size} of ${ENTRIES.length} found. The rest come with a hint.`;
+  $('entries').replaceChildren(...ENTRIES.map(([name, hint, story], n) => {
+    const li = document.createElement('li'), got = book.found.has(n);
+    li.className = got ? 'entry is-found' : 'entry';
+    li.append(el('strong', got ? name : '?'), el('span', got ? story : hint));
+    return li;
+  }));
+  bookDialog.showModal();
+}
+
 // ─── Palette and help, generated from TOOLS ─────────────────────
 /** A few pixels of the real material, drawn from its colours, so a tile looks like what it pours. */
 function sample(tool: ToolDef): string {
@@ -718,7 +758,7 @@ function buildSceneOptions(): void {
 // ─── Keyboard ───────────────────────────────────────────────────
 /** True while the user is typing or a dialog owns the keyboard, so shortcuts must stay quiet. */
 function isTyping(target: EventTarget | null): boolean {
-  if (help.open || play.choosing) return true;
+  if (help.open || play.choosing || bookDialog.open) return true;
   return target instanceof HTMLElement && target.closest('input, select, textarea, [contenteditable="true"]') !== null;
 }
 
@@ -794,6 +834,8 @@ onMenu('save', () => void saveFile());
 onMenu('load', () => fileInput.click());
 onMenu('record', toggleRecording);
 onMenu('help-open', () => help.showModal());
+onMenu('book-open', openBook);
+on('book-close', () => bookDialog.close());
 on('help-close', () => help.close());
 
 fileInput.addEventListener('change', () => {
@@ -841,6 +883,13 @@ const play: Play = new Play({
     setHint(level.name, level.brief);
     syncControls();
   },
+  retool(tools) {
+    fillQuick(tools);
+    syncControls();
+  },
+  found: () => book.found.size,
+  openBook,
+  hint: (title, text) => setHint(title, text),
   leave() {
     const h = home;
     home = null;

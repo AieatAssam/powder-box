@@ -1,12 +1,21 @@
 // The games on the page: the menu of puzzles, the bar with goals and ink, the marks on the picture, and the result card.
 import { zonesOf, type GameStatus, type Goal, type GoalStatus, type Level } from './game';
 import { LEVELS } from './levels';
-import { award, daily, dailyFor, dayKey, finishDaily, isOpen, mirrored, stars } from './progress';
+import { award, bestVillage, daily, dailyFor, dayKey, finishDaily, finishVillage, isOpen, mirrored, stars } from './progress';
+import { DISASTERS, type VillageStatus } from './survival';
 import type { Sound } from './sound';
-import { GRID_W, type WorkerInput } from './types';
+import { GRID_W, REACTION_COUNT, type WorkerInput } from './types';
 
 const URL_LIVE = 'https://aieatassam.github.io/powder-box/';
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => document.getElementById(id) as T;
+const days = (n: number): string => `${n} day${n === 1 ? '' : 's'} in a row`;
+const rounds = (n: number): string => `${n} round${n === 1 ? '' : 's'}`;
+/** The village has no goals or ink marks of its own; it only borrows a puzzle's name, tools and brush. */
+const VILLAGE: Level = {
+  id: 'village', name: 'Last Village', sky: 'dusk', tools: ['wall', 'water', 'eraser'], ink: 1, par: [0, 0], brush: 1, goals: [],
+  brief: 'Eight people, and the sky is falling. Build cover for as long as you like, then let the next disaster come. Every round is worse than the last.',
+  build: () => {},
+};
 const starRow = (n: number): string => '★★★'.slice(0, n) + '☆☆☆'.slice(0, 3 - n);
 
 /** What the page around the games does for them. */
@@ -16,6 +25,11 @@ export interface Host {
   toast(text: string): void;
   /** Put the sandbox away (the first time) and hand the player this level's tools. `fresh` is false for another go. */
   enter(level: Level, fresh: boolean): void;
+  /** The player's tools have changed: show these. */
+  retool(tools: string[]): void;
+  found(): number;
+  openBook(): void;
+  hint(title: string, text: string): void;
   /** Bring the sandbox back exactly as it was. */
   leave(): void;
 }
@@ -28,6 +42,9 @@ export class Play {
   private today = '';
   private run = 0;
   private over = false;
+  private village = false;
+  private phase = '';
+  private round = 0;
   private hub = $<HTMLDialogElement>('hub');
   private card = $('card');
 
@@ -35,12 +52,13 @@ export class Play {
     $('games').addEventListener('click', () => this.open());
     $('hub-close').addEventListener('click', () => this.hub.close());
     $('leave').addEventListener('click', () => this.leave());
+    $('go').addEventListener('click', () => this.host.send({ type: 'choose', id: 'go' }));
     this.sync();
   }
 
   get choosing(): boolean { return this.hub.open; }
   /** True while drawing makes sense. */
-  get live(): boolean { return this.level !== null && !this.waiting && !this.over; }
+  get live(): boolean { return this.level !== null && !this.waiting && !this.over && this.phase !== 'gift'; }
 
   // ─── Menu ─────────────────────────────────────────────────────
   open(): void {
@@ -61,8 +79,13 @@ export class Play {
     $('daily-note').textContent = done
       ? `Solved with ${d.ink} ink ${starRow(d.stars)}. Try to use less, or come back tomorrow.`
       : d.streak ? 'Solve it to keep your streak going.' : 'One puzzle a day, the same for everyone. Use as little ink as you can.';
-    $('daily-streak').textContent = d.streak ? `${d.streak} day${d.streak === 1 ? '' : 's'} in a row` : '';
+    $('daily-streak').textContent = d.streak ? days(d.streak) : '';
     $('daily').onclick = () => { this.hub.close(); this.startDaily(); };
+    $('book-count').textContent = `${this.host.found()} of ${REACTION_COUNT}`;
+    $('book-link').onclick = () => { this.hub.close(); this.host.openBook(); };
+    const best = bestVillage();
+    $('village-best').textContent = best ? `Best: ${rounds(best)}` : '';
+    $('village').onclick = () => { this.hub.close(); this.startVillage(); };
     if (!this.hub.open) this.hub.showModal();
   }
 
@@ -79,10 +102,17 @@ export class Play {
     this.begin(d.mirror ? mirrored(l, GRID_W) : l);
   }
 
+  startVillage(): void {
+    this.today = '';
+    this.begin({ ...VILLAGE });
+  }
+
   private begin(level: Level): void {
     this.level = level;
+    this.village = level.id === 'village';
+    document.body.classList.toggle('village', this.village);
     document.body.classList.add('gaming');
-    $('game-title').textContent = this.today ? `Daily: ${level.name}` : `${this.index + 1}. ${level.name}`;
+    $('game-title').textContent = this.village ? level.name : this.today ? `Daily: ${level.name}` : `${this.index + 1}. ${level.name}`;
     this.host.enter(level, true);
     this.marks(level);
     this.launch();
@@ -101,12 +131,17 @@ export class Play {
     if (!this.level) return;
     this.over = false;
     this.run++;
+    this.phase = '';
+    this.round = 0;
+    if (this.village) { this.host.send({ type: 'survive', seed: Math.floor(Math.random() * 2 ** 31), run: this.run }); return; }
     const d = this.today ? dailyFor(this.today) : null;
     this.host.send({ type: 'level', id: LEVELS[this.index].id, seed: d ? d.seed : 1 + (this.run % 3), mirror: d?.mirror ?? false, run: this.run });
   }
 
   retry(): void {
-    if (!this.level) return;
+    // A village is not thrown away by a stray key press.
+    if (!this.level || (this.village && !this.over)) return;
+    if (this.village) this.level.tools = [...VILLAGE.tools];
     this.host.enter(this.level, false);
     this.launch();
     this.go();
@@ -115,9 +150,10 @@ export class Play {
   leave(): void {
     if (!this.level) return;
     this.level = null;
-    this.waiting = this.over = false;
+    this.waiting = this.over = this.village = false;
+    this.phase = '';
     this.card.hidden = true;
-    document.body.classList.remove('gaming');
+    document.body.classList.remove('gaming', 'village');
     $('marks').replaceChildren();
     this.host.leave();
     this.sync();
@@ -137,6 +173,38 @@ export class Play {
     if (s.state !== 'play' && !this.over) this.finish(level, s);
   }
 
+  /** The same for the village. */
+  frameVillage(v: VillageStatus, run: number): void {
+    const level = this.level;
+    if (!level || run !== this.run) return;
+    const names = v.next.map((k) => DISASTERS[k].name).join(' and ');
+    const people = `${v.people} ${v.people === 1 ? 'person' : 'people'}`;
+    const text = v.phase === 'storm' ? `${names}, ${v.clock} s to go · ${people}` : v.phase === 'gift' ? `Round ${v.round} survived · ${people}` : `Round ${v.round}: ${names} · ${people}`;
+    if ($('goals').textContent !== text) $('goals').textContent = text;
+    $('goals').classList.remove('is-done');
+    $('ink-fill').style.width = `${(v.ink / v.full) * 100}%`;
+    $('ink-left').textContent = String(v.ink);
+    $('ink-stars').textContent = '';
+    if (v.tools.join() !== level.tools.join()) { level.tools = [...v.tools]; this.host.retool(level.tools); }
+    if (v.phase === this.phase && v.round === this.round) return;
+    this.phase = v.phase;
+    this.round = v.round;
+    $<HTMLButtonElement>('go').disabled = v.phase !== 'build';
+    if (v.phase === 'build') this.host.hint(`Next: ${names}.`, v.next.map((k) => DISASTERS[k].advice).join(' '));
+    if (v.phase === 'gift') {
+      this.host.sound.chime(true);
+      this.show(`Round ${v.round} survived`, '', `${people} left. Pick one for the next round.`,
+        v.gifts.map((g): Choice => [g.name, () => { this.card.hidden = true; this.host.send({ type: 'choose', id: g.id }); }, g.text]));
+    }
+    if (v.phase === 'over') {
+      this.over = true;
+      this.host.sound.chime(false);
+      const record = finishVillage(v.survived);
+      this.show('The village is gone', '', `You kept it going for ${rounds(v.survived)}. ${record ? 'That is your best yet.' : `Your best is ${rounds(bestVillage())}.`}`,
+        [['Start again', () => this.retry()], ['All games', () => this.open()]]);
+    }
+  }
+
   private goal(g: Goal, s: GoalStatus): string {
     if (g.kind === 'clear') return g.n ? `${g.text}: ${s.have}, at most ${g.n}` : `${g.text}: ${s.have}`;
     if (g.kind === 'keepout') return `${g.text}: ${s.have}, at most ${g.n}`;
@@ -149,16 +217,16 @@ export class Play {
     const won = s.state === 'won';
     this.host.sound.chime(won);
     const again: Choice = ['Try again', () => this.retry()];
-    if (!won) return this.show('Not this time', '', s.reason, [again, ['All puzzles', () => this.open()]]);
+    if (!won) return this.show('Not this time', '', s.reason, [again, ['All games', () => this.open()]]);
     const two = `${starRow(s.stars)}`, left = s.used - level.par[s.stars === 1 ? 1 : 0];
     const tip = s.stars === 3 ? `${s.used} ink used.` : `${s.used} ink used. ${left} less earns another star.`;
     if (this.today) {
       const d = finishDaily(s.used, s.stars, this.today);
-      return this.show('Solved', two, `${tip} ${d.streak} day${d.streak === 1 ? '' : 's'} in a row.`, [['Share', () => void this.share(level, d.ink, d.stars, d.streak)], again]);
+      return this.show('Solved', two, `${tip} ${days(d.streak)}.`, [['Share', () => void this.share(level, d.ink, d.stars, d.streak)], again]);
     }
     award(level.id, s.stars);
     const next = this.index + 1 < LEVELS.length;
-    this.show(next ? 'Solved' : 'That was the last one', two, tip, [next ? ['Next puzzle', () => this.start(this.index + 1)] : ['All puzzles', () => this.open()], again]);
+    this.show(next ? 'Solved' : 'That was the last one', two, tip, [next ? ['Next puzzle', () => this.start(this.index + 1)] : ['All games', () => this.open()], again]);
   }
 
   private async share(level: Level, ink: number, got: number, streak: number): Promise<void> {
@@ -177,15 +245,17 @@ export class Play {
     $('card-stars').textContent = got;
     $('card-stars').hidden = !got;
     $('card-text').textContent = text;
-    $('card-actions').replaceChildren(...choices.map(([label, act], k) => {
+    $('card-actions').replaceChildren(...choices.map(([label, act, note], k) => {
       const b = document.createElement('button');
       b.type = 'button';
-      b.className = k ? 'btn' : 'btn btn--go';
+      b.className = note ? 'gift' : k ? 'btn' : 'btn btn--go';
       b.textContent = label;
+      if (note) b.append(span('gift-note', note));
       b.addEventListener('click', act);
       return b;
     }));
     this.card.hidden = false;
+    $('card-actions').classList.toggle('is-list', choices.some((c) => c[2]));
     $('card-actions').querySelector('button')?.focus({ preventScroll: true });
   }
 
@@ -206,7 +276,7 @@ export class Play {
   }
 }
 
-type Choice = [label: string, act: () => void];
+type Choice = [label: string, act: () => void, note?: string];
 function span(cls: string, text: string): HTMLSpanElement {
   const n = document.createElement('span');
   n.className = cls;
